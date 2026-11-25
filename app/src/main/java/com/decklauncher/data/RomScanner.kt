@@ -147,7 +147,15 @@ object RomScanner {
                 pkgLower.contains("dolphin") && (ext in listOf("iso", "rvz", "gcm", "wbfs", "ciso") || romPkg.contains("dolphin")) -> true
                 (pkgLower.contains("aethersx2") || pkgLower.contains("nethersx2")) &&
                     (ext in listOf("iso", "chd", "bin", "cso") || romPkg.contains("aether") || romPkg.contains("nether")) -> true
-                pkgLower.contains("citra") && (ext in listOf("3ds", "cia", "cxi") || romPkg.contains("citra")) -> true
+                (pkgLower.contains("citra") || pkgLower.contains("lime3ds") || pkgLower.contains("mandarine") || pkgLower.contains("azahar")) &&
+                    (ext in listOf("3ds", "cia", "cxi") || romPkg.contains("citra")) -> true
+                (pkgLower.contains("yuzu") || pkgLower.contains("suyu") || pkgLower.contains("sudachi") || pkgLower.contains("ryujinx") || pkgLower.contains("strato") || pkgLower.contains("skyline")) &&
+                    (ext in listOf("nsp", "xci")) -> true
+                (pkgLower.contains("duckstation") || pkgLower.contains("epsxe") || pkgLower.contains("fpse")) &&
+                    (ext in listOf("iso", "chd", "cue", "bin", "pbp")) -> true
+                pkgLower.contains("vita3k") && (ext in listOf("vpk", "zip")) -> true
+                (pkgLower.contains("mupen") || pkgLower.contains("m64plus")) && (ext in listOf("n64", "z64", "v64")) -> true
+                (pkgLower.contains("redream") || pkgLower.contains("flycast") || pkgLower.contains("reicast")) && (ext in listOf("cdi", "gdi", "chd")) -> true
                 pkgLower.contains("snes") && (ext in listOf("sfc", "smc")) -> true
                 (pkgLower.contains("gba") || pkgLower.contains("myboy")) && (ext in listOf("gba", "gb", "gbc")) -> true
                 pkgLower.contains("retroarch") -> true

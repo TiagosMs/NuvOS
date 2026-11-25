@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -46,6 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -134,6 +136,7 @@ fun DeckHomeScreen(
     onRequestFetchIidb: (AppItem) -> Unit = {},
     onSaveIidbKey: (String) -> Unit = {},
     onTogglePinGame: (AppItem) -> Unit = {},
+    onToggleEmulator: (AppItem) -> Unit = {},
     onLaunchRom: (AppItem) -> Unit = {},
     onLaunchEmulatorDirectly: (AppItem) -> Unit = {},
     onRequestManageMetadata: (AppItem) -> Unit = {},
@@ -567,58 +570,101 @@ fun DeckHomeScreen(
                         label = "tab_content_switch"
                     ) { tab ->
                         if (tab == 0 || tab == 1) {
-                            // Layout Carousel (Jogos e Emuladores)
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.Bottom
-                            ) {
-                                // Logo 3D animada estilo Nintendo 3DS no centro da tela
+                            if (filteredApps.isEmpty()) {
                                 Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .padding(
-                                            top = if (isCompactHeight) 2.dp else 10.dp,
-                                            bottom = if (isCompactHeight) 2.dp else 4.dp
-                                        ),
+                                    modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    GameLogo3D(
-                                        currentApp = currentFocusedApp,
-                                        logoBitmap = currentLogoBitmap,
-                                        accentColor = accentColor,
-                                        metadataUpdateCounter = metadataUpdateCounter,
-                                        isPaused = isAnyOverlayOpen
-                                    )
-                                }
-
-                                LazyRow(
-                                    state = carouselState,
-                                    flingBehavior = snapFlingBehavior,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = if (isCompactHeight) 4.dp else 12.dp),
-                                    contentPadding = PaddingValues(horizontal = if (isCompactHeight) 24.dp else 40.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 12.dp else 16.dp),
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    itemsIndexed(
-                                        items = filteredApps,
-                                        key = { _, app -> app.id },
-                                        contentType = { _, _ -> "game_card" }
-                                    ) { index, app ->
-                                            GameCard(
-                                                app = app,
-                                                isSelected = index == safeIndex && focusArea == FocusArea.CAROUSEL,
-                                                onSelect = { onSelectedIndexChange(index) },
-                                                onLaunch = { onLaunchApp(app) },
-                                                onLongClick = {
-                                                    onSelectedIndexChange(index)
-                                                    onOpenSettings(app)
-                                                },
-                                                isReorderMode = isReorderMode,
-                                                accentColor = accentColor
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(24.dp)
+                                    ) {
+                                        Text(
+                                            text = if (tab == 1) "Nenhum emulador configurado" else "Nenhum jogo na Tela Inicial",
+                                            color = Color.White,
+                                            fontSize = if (isCompactHeight) 16.sp else 20.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = if (tab == 1) "Adicione aplicativos instalados para organizá-los aqui" else "Adicione jogos ou ROMs para exibi-los aqui",
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = if (isCompactHeight) 12.sp else 14.sp,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(Color(0xFF1E293B))
+                                                .border(1.5.dp, accentColor, RoundedCornerShape(16.dp))
+                                                .clickable { onRequestAddGameOptions() }
+                                                .padding(horizontal = 24.dp, vertical = 12.dp)
+                                        ) {
+                                            Text(
+                                                text = if (tab == 1) "Adicionar Emuladores" else "Adicionar Jogos",
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold
                                             )
+                                        }
+                                    }
+                                }
+                            } else {
+                                // Layout Carousel (Jogos e Emuladores)
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    // Logo 3D animada estilo Nintendo 3DS no centro da tela
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .padding(
+                                                top = if (isCompactHeight) 2.dp else 10.dp,
+                                                bottom = if (isCompactHeight) 2.dp else 4.dp
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        GameLogo3D(
+                                            currentApp = currentFocusedApp,
+                                            logoBitmap = currentLogoBitmap,
+                                            accentColor = accentColor,
+                                            metadataUpdateCounter = metadataUpdateCounter,
+                                            isPaused = isAnyOverlayOpen
+                                        )
+                                    }
+
+                                    LazyRow(
+                                        state = carouselState,
+                                        flingBehavior = snapFlingBehavior,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = if (isCompactHeight) 4.dp else 12.dp),
+                                        contentPadding = PaddingValues(horizontal = if (isCompactHeight) 24.dp else 40.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 12.dp else 16.dp),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        itemsIndexed(
+                                            items = filteredApps,
+                                            key = { _, app -> app.id },
+                                            contentType = { _, _ -> "game_card" }
+                                        ) { index, app ->
+                                                GameCard(
+                                                    app = app,
+                                                    isSelected = index == safeIndex && focusArea == FocusArea.CAROUSEL,
+                                                    onSelect = { onSelectedIndexChange(index) },
+                                                    onLaunch = { onLaunchApp(app) },
+                                                    onLongClick = {
+                                                        onSelectedIndexChange(index)
+                                                        onOpenSettings(app)
+                                                    },
+                                                    isReorderMode = isReorderMode,
+                                                    accentColor = accentColor
+                                                )
+                                        }
                                     }
                                 }
                             }
@@ -790,7 +836,8 @@ fun DeckHomeScreen(
                 onOpenAppSettings = { onOpenSettings(appItem) },
                 onUninstallApp = { onUninstallApp(appItem) },
                 onRemoveItem = { onRemoveItem(appItem) },
-                onRequestReorder = onRequestReorderMode
+                onRequestReorder = onRequestReorderMode,
+                onToggleEmulatorCategory = onToggleEmulator
             )
         }
 
@@ -860,7 +907,8 @@ fun DeckHomeScreen(
                 onRescanRoms = onRescanRoms,
                 allRoms = allScannedRoms,
                 pinnedGameIds = pinnedGameIds,
-                onTogglePinGame = onTogglePinGame
+                onTogglePinGame = onTogglePinGame,
+                onToggleEmulator = onToggleEmulator
             )
         }
 

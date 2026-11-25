@@ -465,6 +465,15 @@ class MainActivity : ComponentActivity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     },
+                    onToggleEmulator = { app ->
+                        val isEmu = CustomEmulatorManager.toggleEmulator(this@MainActivity, app.packageName, app.label)
+                        loadInstalledApps()
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (isEmu) "${app.label} adicionado aos Emuladores" else "${app.label} removido dos Emuladores",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
                     onLaunchRom = { requestLaunchItem(it) },
                     onLaunchEmulatorDirectly = { requestLaunchItem(it) },
                     onRequestManageMetadata = { item ->
@@ -824,8 +833,8 @@ class MainActivity : ComponentActivity() {
                     val appId = "app_$pkgLower"
                     val activityName = info.activityInfo.name
 
-                    // Identifica apps emuladores de forma abrangente e unificada
-                    val isEmulator = IntroManager.isEmulator(pkg, label)
+                    // Identifica apps emuladores de forma abrangente e unificada (reconhecimento automático + customizados)
+                    val isEmulator = CustomEmulatorManager.isEmulator(this@MainActivity, pkg, label)
 
                     // Identifica se foi explicitamente fixado ou se é jogo Android nativo (respeitando se foi ocultado)
                     val isPinned = pinnedIds.contains(appId)

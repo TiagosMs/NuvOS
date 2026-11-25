@@ -198,7 +198,7 @@ object IntroManager {
         }
 
         // 2. Detecção de Aplicativo Emulador (independente da aba em que estiver)
-        if (app.itemType == ItemType.APP && isEmulator(app.packageName, app.label)) {
+        if (app.itemType == ItemType.APP && (isEmulator(app.packageName, app.label) || CustomEmulatorManager.isCustomEmulator(context, app.packageName))) {
             return detectEmulatorIntro(context, app, isLaunching)
         }
 

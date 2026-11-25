@@ -701,10 +701,12 @@ fun AddGameOptionsDialog(
     onRescanRoms: () -> Unit,
     allRoms: List<AppItem> = emptyList(),
     pinnedGameIds: Set<String> = emptySet(),
-    onTogglePinGame: (AppItem) -> Unit = {}
+    onTogglePinGame: (AppItem) -> Unit = {},
+    onToggleEmulator: (AppItem) -> Unit = {}
 ) {
     var showRomPicker by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
+    var showEmulatorPicker by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     if (showRomPicker) {
@@ -754,8 +756,64 @@ fun AddGameOptionsDialog(
         return
     }
 
+    if (showEmulatorPicker) {
+        val installedApps = remember {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val list = pm.queryIntentActivities(intent, 0)
+            list.mapNotNull { resolveInfo ->
+                val pkg = resolveInfo.activityInfo.packageName
+                if (pkg == context.packageName) null
+                else {
+                    val label = resolveInfo.loadLabel(pm).toString()
+                    AppItem(
+                        id = "app_${pkg.lowercase()}",
+                        label = label,
+                        packageName = pkg,
+                        activityName = resolveInfo.activityInfo.name,
+                        category = if (CustomEmulatorManager.isEmulator(context, pkg, label)) AppCategory.EMULADORES else AppCategory.APPS,
+                        itemType = ItemType.APP,
+                        coverPath = CoverManager.getCoverPath(context, "app_${pkg.lowercase()}")
+                    )
+                }
+            }.sortedBy { it.label.lowercase() }
+        }
+
+        var emulatorPkgSet by remember {
+            mutableStateOf(
+                installedApps.filter {
+                    CustomEmulatorManager.isEmulator(context, it.packageName, it.label)
+                }.map { it.id }.toSet()
+            )
+        }
+
+        AddEmulatorGamePickerDialog(
+            allRoms = installedApps,
+            pinnedGameIds = emulatorPkgSet,
+            title = "Gerenciar Emuladores",
+            subtitle = "Marque os aplicativos instalados que são emuladores",
+            emptyText = "Nenhum aplicativo encontrado.",
+            onDismiss = { showEmulatorPicker = false },
+            onTogglePin = { app ->
+                val isNowEmulator = CustomEmulatorManager.toggleEmulator(context, app.packageName, app.label)
+                emulatorPkgSet = if (isNowEmulator) {
+                    emulatorPkgSet + app.id
+                } else {
+                    emulatorPkgSet - app.id
+                }
+                onToggleEmulator(app)
+            }
+        )
+        return
+    }
+
     val actions = remember {
         listOf(
+            DialogActionItem("Adicionar / Gerenciar Emuladores") {
+                showEmulatorPicker = true
+            },
             DialogActionItem("Adicionar Jogos de Emuladores à Tela Inicial") {
                 showRomPicker = true
             },

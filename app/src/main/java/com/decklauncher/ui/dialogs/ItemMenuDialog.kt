@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.decklauncher.data.ArtworkProviderManager
+import com.decklauncher.data.CustomEmulatorManager
 import com.decklauncher.model.AppItem
 import com.decklauncher.model.AppCategory
 import com.decklauncher.model.ItemType
@@ -55,7 +56,8 @@ fun ItemMenuDialog(
     onOpenAppSettings: () -> Unit,
     onUninstallApp: () -> Unit,
     onRemoveItem: () -> Unit,
-    onRequestReorder: () -> Unit = {}
+    onRequestReorder: () -> Unit = {},
+    onToggleEmulatorCategory: ((AppItem) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val preferredProvider = remember { ArtworkProviderManager.getPreferredProvider(context) }
@@ -94,6 +96,21 @@ fun ItemMenuDialog(
         list.add(ItemMenuAction("Editar Fundo / Hero (${preferredProvider.shortName})") { onRequestEditHero(); onDismiss() })
         list.add(ItemMenuAction("Editar Logo 3D (${preferredProvider.shortName})") { onRequestEditLogo(); onDismiss() })
         list.add(ItemMenuAction("Trocar Intro do Console") { onRequestSelectIntro(); onDismiss() })
+
+        if (app.itemType == ItemType.APP) {
+            val isEmu = CustomEmulatorManager.isEmulator(context, app.packageName, app.label)
+            if (isEmu) {
+                list.add(ItemMenuAction("Remover da Aba de Emuladores") {
+                    onToggleEmulatorCategory?.invoke(app)
+                    onDismiss()
+                })
+            } else {
+                list.add(ItemMenuAction("Definir como Emulador (Mover para Emuladores)") {
+                    onToggleEmulatorCategory?.invoke(app)
+                    onDismiss()
+                })
+            }
+        }
 
         if (app.category == AppCategory.JOGOS) {
             list.add(ItemMenuAction("Remover da Tela Inicial", isDestructive = true) {
