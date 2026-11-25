@@ -1,7 +1,9 @@
 package com.decklauncher.ui.dialogs
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.launch
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,7 +48,8 @@ import com.decklauncher.ui.theme.*
 enum class StartMenuTab(val title: String) {
     BIBLIOTECA("Jogos"),
     APARENCIA("Aparência"),
-    BANCOS_DADOS("Metadados")
+    BANCOS_DADOS("Metadados"),
+    SISTEMA("Sistema")
 }
 
 enum class StartMenuFocusArea {
@@ -82,6 +85,8 @@ fun StartMenuDialog(
     var selectedOptionIndex by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
     var isVisible by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
 
     val activePreset = remember(avatarId) {
         ProfileManager.PRESET_AVATARS.firstOrNull { it.id == avatarId } ?: ProfileManager.PRESET_AVATARS.first()
@@ -139,6 +144,10 @@ fun StartMenuDialog(
                                         StartMenuTab.BIBLIOTECA -> 2
                                         StartMenuTab.APARENCIA -> if (currentBgMode == BackgroundMode.WALLPAPER) 5 else 4
                                         StartMenuTab.BANCOS_DADOS -> 4
+                                        StartMenuTab.SISTEMA -> {
+                                            val hasUpdate = (updateState as? UpdateCheckState.Success)?.info?.hasUpdate == true
+                                            if (hasUpdate) 6 else 4
+                                        }
                                     }
                                     if (selectedOptionIndex < max - 1) {
                                         selectedOptionIndex++
@@ -226,6 +235,101 @@ fun StartMenuDialog(
                                                 1 -> { onRequestSteamGridKey(); onDismiss(); SoundEffectManager.playConfirm() }
                                                 2 -> { onRequestIidbKey(); onDismiss(); SoundEffectManager.playConfirm() }
                                                 3 -> { onClearAllMetadata(); onDismiss(); SoundEffectManager.playConfirm() }
+                                            }
+                                        }
+                                        StartMenuTab.SISTEMA -> {
+                                            val curState = updateState
+                                            val hasUpdate = (curState as? UpdateCheckState.Success)?.info?.hasUpdate == true
+                                            if (hasUpdate) {
+                                                val info = (curState as UpdateCheckState.Success).info
+                                                when (selectedOptionIndex) {
+                                                    0 -> {
+                                                        coroutineScope.launch {
+                                                            updateState = UpdateCheckState.Checking
+                                                            SoundEffectManager.playNavMove()
+                                                            val res = UpdateManager.checkForUpdates()
+                                                            updateState = res.fold(
+                                                                onSuccess = {
+                                                                    SoundEffectManager.playConfirm()
+                                                                    UpdateCheckState.Success(it)
+                                                                },
+                                                                onFailure = {
+                                                                    UpdateCheckState.Error(it.localizedMessage ?: "Erro na conexão")
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                    1 -> {
+                                                        UpdateManager.openDownloadOrRelease(context, info)
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                    2 -> {
+                                                        try {
+                                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)).apply {
+                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                            context.startActivity(intent)
+                                                        } catch (_: Exception) {}
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                    3 -> {
+                                                        launchDefaultHomeSettings(context)
+                                                        onDismiss()
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                    4 -> {
+                                                        onRequestRestartWizard()
+                                                        onDismiss()
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                    5 -> {
+                                                        try {
+                                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/TiagosMs/NuvOS")).apply {
+                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                            context.startActivity(intent)
+                                                        } catch (_: Exception) {}
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                }
+                                            } else {
+                                                when (selectedOptionIndex) {
+                                                    0 -> {
+                                                        coroutineScope.launch {
+                                                            updateState = UpdateCheckState.Checking
+                                                            SoundEffectManager.playNavMove()
+                                                            val res = UpdateManager.checkForUpdates()
+                                                            updateState = res.fold(
+                                                                onSuccess = {
+                                                                    SoundEffectManager.playConfirm()
+                                                                    UpdateCheckState.Success(it)
+                                                                },
+                                                                onFailure = {
+                                                                    UpdateCheckState.Error(it.localizedMessage ?: "Erro na conexão")
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                    1 -> {
+                                                        launchDefaultHomeSettings(context)
+                                                        onDismiss()
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                    2 -> {
+                                                        onRequestRestartWizard()
+                                                        onDismiss()
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                    3 -> {
+                                                        try {
+                                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/TiagosMs/NuvOS")).apply {
+                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                            context.startActivity(intent)
+                                                        } catch (_: Exception) {}
+                                                        SoundEffectManager.playConfirm()
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -388,6 +492,7 @@ fun StartMenuDialog(
                                             StartMenuTab.BIBLIOTECA -> VectorIconBooks(tint = if (isSelected) TextWhite else TextPrimary)
                                             StartMenuTab.APARENCIA -> VectorIconPalette(tint = if (isSelected) TextWhite else TextPrimary)
                                             StartMenuTab.BANCOS_DADOS -> VectorIconDatabase(tint = if (isSelected) TextWhite else TextPrimary)
+                                            StartMenuTab.SISTEMA -> VectorIconGear(tint = if (isSelected) TextWhite else TextPrimary)
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
@@ -443,6 +548,43 @@ fun StartMenuDialog(
                                         onArtworkProviderSelected = onArtworkProviderSelected,
                                         currentAccentColor = currentAccentColor,
                                         onClearAllMetadata = onClearAllMetadata,
+                                        onDismiss = onDismiss,
+                                        selectedOptionIndex = if (isContentActive) selectedOptionIndex else -1
+                                    )
+                                }
+                                StartMenuTab.SISTEMA -> {
+                                    StartMenuTabSistema(
+                                        updateState = updateState,
+                                        onCheckForUpdates = {
+                                            coroutineScope.launch {
+                                                updateState = UpdateCheckState.Checking
+                                                SoundEffectManager.playNavMove()
+                                                val res = UpdateManager.checkForUpdates()
+                                                updateState = res.fold(
+                                                    onSuccess = {
+                                                        SoundEffectManager.playConfirm()
+                                                        UpdateCheckState.Success(it)
+                                                    },
+                                                    onFailure = {
+                                                        UpdateCheckState.Error(it.localizedMessage ?: "Erro na conexão")
+                                                    }
+                                                )
+                                            }
+                                        },
+                                        onDownloadUpdate = { info ->
+                                            UpdateManager.openDownloadOrRelease(context, info)
+                                            SoundEffectManager.playConfirm()
+                                        },
+                                        onViewReleaseNotes = { info ->
+                                            try {
+                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {}
+                                            SoundEffectManager.playConfirm()
+                                        },
+                                        onRequestRestartWizard = onRequestRestartWizard,
                                         onDismiss = onDismiss,
                                         selectedOptionIndex = if (isContentActive) selectedOptionIndex else -1
                                     )
@@ -769,5 +911,302 @@ fun StartOptionRow(
                 style = MaterialTheme.typography.bodyLarge
             )
         }
+    }
+}
+
+@Composable
+private fun StartMenuTabSistema(
+    updateState: UpdateCheckState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: (UpdateInfo) -> Unit,
+    onViewReleaseNotes: (UpdateInfo) -> Unit,
+    onRequestRestartWizard: () -> Unit,
+    onDismiss: () -> Unit,
+    selectedOptionIndex: Int = -1
+) {
+    val context = LocalContext.current
+    val hasUpdate = (updateState as? UpdateCheckState.Success)?.info?.hasUpdate == true
+    val updateInfo = (updateState as? UpdateCheckState.Success)?.info
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Header do Sistema
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(NeutralBtnBg)
+                .border(1.dp, CardBorderUnselected, RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF1A73E8).copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                VectorIconGear(tint = Color(0xFF64B5F6), modifier = Modifier.size(26.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "NuvOS",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextWhite
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF1A73E8))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "v${com.decklauncher.BuildConfig.VERSION_NAME}",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Console Launcher para Android • Build ${com.decklauncher.BuildConfig.VERSION_CODE}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextPrimary
+                )
+            }
+        }
+
+        Text("Atualizações de Software", style = MaterialTheme.typography.titleMedium, color = TextWhite)
+
+        when (updateState) {
+            is UpdateCheckState.Checking -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NeutralBtnBgFocused)
+                        .border(1.dp, FocusRing, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color(0xFF64B5F6),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = "Consultando releases no GitHub...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextWhite
+                        )
+                    }
+                }
+            }
+            is UpdateCheckState.Success -> {
+                if (updateInfo != null && updateInfo.hasUpdate) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF1B3A2B))
+                            .border(1.5.dp, Color(0xFF4CAF50), RoundedCornerShape(14.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "★ Nova Versão Disponível!",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF81C784)
+                            )
+                            Text(
+                                text = updateInfo.latestVersion,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+
+                        Text(
+                            text = updateInfo.releaseTitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextWhite
+                        )
+
+                        if (updateInfo.formattedApkSize.isNotEmpty()) {
+                            Text(
+                                text = "Tamanho do APK: ${updateInfo.formattedApkSize}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary
+                            )
+                        }
+
+                        if (updateInfo.releaseNotes.isNotBlank()) {
+                            val previewNotes = updateInfo.releaseNotes.lineSequence().take(6).joinToString("\n").trim()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF0F1E16))
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = previewNotes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFE0E0E0),
+                                    fontSize = 11.sp,
+                                    maxLines = 6
+                                )
+                            }
+                        }
+                    }
+
+                    StartOptionRow(
+                        label = "Verificar Atualizações Novamente",
+                        onClick = onCheckForUpdates,
+                        isExternalFocused = (selectedOptionIndex == 0)
+                    )
+
+                    StartOptionRow(
+                        label = "Baixar e Instalar ${updateInfo.latestVersion} (APK)",
+                        onClick = { onDownloadUpdate(updateInfo) },
+                        isExternalFocused = (selectedOptionIndex == 1)
+                    )
+
+                    StartOptionRow(
+                        label = "Abrir Release Completa no GitHub",
+                        onClick = { onViewReleaseNotes(updateInfo) },
+                        isExternalFocused = (selectedOptionIndex == 2)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF132F20))
+                            .border(1.dp, Color(0xFF2E7D32), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "✓ O NuvOS já está na versão mais recente (v${com.decklauncher.BuildConfig.VERSION_NAME})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFA5D6A7),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    StartOptionRow(
+                        label = "Buscar Atualizações no GitHub",
+                        onClick = onCheckForUpdates,
+                        isExternalFocused = (selectedOptionIndex == 0)
+                    )
+                }
+            }
+            is UpdateCheckState.Error -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF331414))
+                        .border(1.dp, Color(0xFFC62828), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "Falha ao verificar: ${(updateState as UpdateCheckState.Error).message}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFEF9A9A)
+                    )
+                }
+
+                StartOptionRow(
+                    label = "Tentar Novamente",
+                    onClick = onCheckForUpdates,
+                    isExternalFocused = (selectedOptionIndex == 0)
+                )
+            }
+            is UpdateCheckState.Idle -> {
+                StartOptionRow(
+                    label = "Buscar Atualizações no GitHub",
+                    onClick = onCheckForUpdates,
+                    isExternalFocused = (selectedOptionIndex == 0)
+                )
+            }
+        }
+
+        Text("Sistema & Inicialização", style = MaterialTheme.typography.titleMedium, color = TextWhite)
+
+        val baseIdx = if (hasUpdate) 3 else 1
+        StartOptionRow(
+            label = "Definir NuvOS como Launcher Padrão",
+            onClick = {
+                launchDefaultHomeSettings(context)
+                onDismiss()
+            },
+            isExternalFocused = (selectedOptionIndex == baseIdx)
+        )
+
+        StartOptionRow(
+            label = "Refazer Configuração Inicial (Wizard)",
+            onClick = {
+                onRequestRestartWizard()
+                onDismiss()
+            },
+            isExternalFocused = (selectedOptionIndex == baseIdx + 1)
+        )
+
+        StartOptionRow(
+            label = "Repositório Oficial (GitHub: TiagosMs/NuvOS)",
+            onClick = {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/TiagosMs/NuvOS")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {}
+            },
+            isExternalFocused = (selectedOptionIndex == baseIdx + 2)
+        )
+    }
+}
+
+private fun launchDefaultHomeSettings(context: Context) {
+    val activity = context as? android.app.Activity
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && activity != null) {
+        val roleManager = activity.getSystemService(android.app.role.RoleManager::class.java)
+        if (roleManager != null && roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) {
+            val intent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)
+            activity.startActivity(intent)
+            return
+        }
+    }
+    try {
+        val intent = Intent(android.provider.Settings.ACTION_HOME_SETTINGS)
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        android.widget.Toast.makeText(context, "Abra Configurações do Android › Apps padrão › Início", android.widget.Toast.LENGTH_LONG).show()
     }
 }
