@@ -1,427 +1,232 @@
 package com.decklauncher.ui.components
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.decklauncher.data.ProfileManager
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.decklauncher.R
+import com.decklauncher.data.MediaStore
+import com.decklauncher.data.PrefsStore
+import com.decklauncher.model.GamepadAction
+import com.decklauncher.model.GlyphMapper
 import com.decklauncher.ui.theme.*
-import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.*
 
+/** TopBar indices: 0=Profile, 1=Files, 2=Lojas, 3=Search, 4=Add (tab 0 only), last=StartMenu Gear. */
+fun topBarButtonCount(selectedTab: Int): Int = if (selectedTab == 0) 6 else 5
+
+/**
+ * Quiet Chrome TopBar:
+ * - No cluttered pill borders around every item; focus ring & surface appear intentionally on active/focused controls.
+ * - Active tab uses crisp bottom indicator bar + bright white label; utility dock sits quietly on the right.
+ */
 @Composable
 fun TopBar(
     selectedTab: Int,
-    isTabAreaFocused: Boolean,
     onTabSelected: (Int) -> Unit,
+    isTopBarFocused: Boolean,
+    focusedTopBarIndex: Int,
+    profileName: String,
+    avatarId: Int,
+    mediaVersion: Int,
     batteryPct: Int,
-    profileName: String = "Tiago",
-    avatarId: String = "deck_blue",
-    accentColor: Color = Color(0xFF1A73E8),
-    isTopBarFocused: Boolean = false,
-    topBarIndex: Int = 0,
-    onOpenProfileSettings: () -> Unit = {},
-    onOpenAddGame: () -> Unit = {},
-    onOpenStartMenu: () -> Unit = {},
+    isCharging: Boolean,
+    wifiBars: Int,
+    currentTime: String,
+    onProfileClick: () -> Unit,
+    onFilesClick: () -> Unit,
+    onStoresClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onAddGameClick: () -> Unit,
+    onStartMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val activePreset = remember(avatarId) {
-        ProfileManager.PRESET_AVATARS.firstOrNull { it.id == avatarId } ?: ProfileManager.PRESET_AVATARS.first()
+    val glyphStyle = LocalGlyphStyle.current
+    val accent = LocalAccentColor.current
+    val tabs = listOf(
+        stringResource(R.string.tab_games),
+        stringResource(R.string.tab_all_games),
+        stringResource(R.string.tab_emulators),
+        stringResource(R.string.tab_apps)
+    )
+    val avatarFile = remember(avatarId, mediaVersion) {
+        if (avatarId == -1) MediaStore.getAvatarFile(context).takeIf { it.exists() } else null
     }
-    val customAvatar = remember(avatarId, ProfileManager.avatarVersion) {
-        if (avatarId == ProfileManager.CUSTOM_AVATAR_ID) ProfileManager.loadCustomAvatar(context) else null
-    }
+    val showAdd = selectedTab == 0
+    val gearIndex = if (showAdd) 5 else 4
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    var currentTime by remember {
-        mutableStateOf(timeFormat.format(Date()))
-    }
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        val tight = maxWidth < 860.dp
+        val compact = maxWidth < 600.dp
 
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, intent: Intent?) {
-                currentTime = timeFormat.format(Date())
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_TICK)
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-        }
-        context.registerReceiver(receiver, filter)
-        onDispose {
-            context.unregisterReceiver(receiver)
-        }
-    }
-
-    val tabs = listOf("Jogos", "Emuladores", "Apps")
-
-    val configuration = LocalConfiguration.current
-    val isCompactHeight = configuration.screenHeightDp < 520
-
-    // Animações de cursor e foco para TopBar (Unslop v1.1)
-    val isProfileFocused = isTopBarFocused && topBarIndex == 0
-    val profileScale by animateFloatAsState(targetValue = if (isProfileFocused) 1.02f else 1.0f, label = "profile_scale")
-    val profileBorderWidth by animateDpAsState(targetValue = if (isProfileFocused) 1.5.dp else 1.dp, label = "profile_border")
-    val profileBorderColor by animateColorAsState(targetValue = if (isProfileFocused) Color.White else Color(0x25FFFFFF), label = "profile_border_color")
-    val profileBg by animateColorAsState(targetValue = if (isProfileFocused) Color(0x28FFFFFF) else Color(0x12FFFFFF), label = "profile_bg")
-
-    val isAddFocused = isTopBarFocused && topBarIndex == 1
-    val addScale by animateFloatAsState(targetValue = if (isAddFocused) 1.08f else 1.0f, label = "add_scale")
-    val addBorderWidth by animateDpAsState(targetValue = if (isAddFocused) 1.5.dp else 1.dp, label = "add_border")
-
-    val isSettingsFocused = isTopBarFocused && topBarIndex == 2
-    val settingsScale by animateFloatAsState(targetValue = if (isSettingsFocused) 1.08f else 1.0f, label = "settings_scale")
-    val settingsBorderWidth by animateDpAsState(targetValue = if (isSettingsFocused) 1.5.dp else 1.dp, label = "settings_border")
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = if (isCompactHeight) 20.dp else 32.dp,
-                vertical = if (isCompactHeight) 6.dp else 18.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        // Canto superior esquerdo: Pílula de Perfil silenciosa (Quiet Chrome)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp),
-            modifier = Modifier
-                .scale(profileScale)
-                .clip(RoundedCornerShape(16.dp))
-                .background(profileBg)
-                .border(profileBorderWidth, profileBorderColor, RoundedCornerShape(16.dp))
-                .clickable { onOpenProfileSettings() }
-                .padding(
-                    vertical = if (isCompactHeight) 3.dp else 5.dp,
-                    horizontal = if (isCompactHeight) 8.dp else 12.dp
-                )
-        ) {
-            // Avatar Circular proporcional
-            Box(
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            // Left: Quiet Profile Avatar + Name
+            val profFocused = isTopBarFocused && focusedTopBarIndex == 0
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .size(if (isCompactHeight) 24.dp else 28.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (customAvatar == null) {
-                            Modifier.background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        Color(activePreset.primaryColor),
-                                        Color(activePreset.accentColor)
-                                    )
-                                )
-                            )
-                        } else Modifier
-                    ),
-                contentAlignment = Alignment.Center
+                    .heightIn(min = 36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (profFocused) SurfaceHigh else Color.Transparent)
+                    .border(if (profFocused) 1.5.dp else 0.dp, if (profFocused) FocusRing else Color.Transparent, RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = onProfileClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                if (customAvatar != null) {
-                    Image(
-                        bitmap = customAvatar.asImageBitmap(),
-                        contentDescription = "Foto de Perfil",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Text(
-                        text = activePreset.initial,
-                        color = Color.White,
-                        fontSize = if (isCompactHeight) 12.sp else 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape)
+                        .background(Color(PrefsStore.AVATAR_COLORS.getOrElse(avatarId.coerceAtLeast(0)) { PrefsStore.AVATAR_COLORS[0] })),
+                    Alignment.Center
+                ) {
+                    if (avatarFile != null) {
+                        AsyncImage(ImageRequest.Builder(context).data(avatarFile).setParameter("v", mediaVersion).size(96, 96).build(), profileName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Text(profileName.take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = TextWhite)
+                    }
+                }
+                if (!compact) {
+                    Text(profileName, style = MaterialTheme.typography.titleSmall, color = TextWhite, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 84.dp))
                 }
             }
 
-            Text(
-                text = profileName,
-                color = TextPrimary,
-                fontSize = if (isCompactHeight) 11.sp else 13.sp,
-                fontWeight = if (isProfileFocused) FontWeight.SemiBold else FontWeight.Medium
-            )
-        }
-
-        // Center Tabs: [LB] Jogos Emuladores Apps [RB]
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // [LB] Shoulder Button Micro-Badge
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0x22FFFFFF))
-                    .border(0.5.dp, Color(0x33FFFFFF), RoundedCornerShape(4.dp))
-                    .padding(horizontal = if (isCompactHeight) 5.dp else 6.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "LB",
-                    color = TextPrimary.copy(alpha = 0.8f),
-                    fontSize = if (isCompactHeight) 8.sp else 9.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+            // Center: Editorial Console Navigation Tabs (quiet text + crisp accent underline indicator)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 4.dp else 8.dp)) {
+                if (!tight) KeycapBadge(GlyphMapper.label(GamepadAction.LB, glyphStyle))
+                tabs.forEachIndexed { idx, label ->
+                    val active = idx == selectedTab
+                    val shown = if (tight && idx == 1) "Todos" else label
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Tab) { onTabSelected(idx) }
+                            .padding(horizontal = if (tight) 10.dp else 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(shown, style = MaterialTheme.typography.titleSmall, color = if (active) TextWhite else TextMuted, maxLines = 1)
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier
+                                .width(if (active) 20.dp else 0.dp)
+                                .height(2.dp)
+                                .clip(CircleShape)
+                                .background(if (active) accent else Color.Transparent)
+                        )
+                    }
+                }
+                if (!tight) KeycapBadge(GlyphMapper.label(GamepadAction.RB, glyphStyle))
             }
 
-            // Tabs row container com indicador deslizante console
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0x14FFFFFF))
-                    .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(20.dp))
-                    .padding(3.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    tabs.forEachIndexed { index, title ->
-                        val isSelected = selectedTab == index
-                        val tabBg by animateColorAsState(
-                            targetValue = if (isSelected) Color(0xFF1E222B) else Color.Transparent,
-                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
-                            label = "tab_bg_$index"
-                        )
-                        val tabBorderColor by animateColorAsState(
-                            targetValue = if (isSelected) Color(0x44FFFFFF) else Color.Transparent,
-                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
-                            label = "tab_border_$index"
-                        )
-                        val textColor by animateColorAsState(
-                            targetValue = if (isSelected) Color.White else TextPrimary.copy(alpha = 0.55f),
-                            animationSpec = tween(Motion.Fast),
-                            label = "tab_text_$index"
-                        )
+            // Right: Quiet Utility Dock + Borderless Tabular System Telemetry
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 4.dp else 6.dp)) {
+                TopIconChip(NuvIcon.FOLDER, "Arquivos", isTopBarFocused && focusedTopBarIndex == 1, onFilesClick)
+                TopIconChip(NuvIcon.STORE, "Lojas", isTopBarFocused && focusedTopBarIndex == 2, onStoresClick)
+                TopIconChip(NuvIcon.SEARCH, "Buscar", isTopBarFocused && focusedTopBarIndex == 3, onSearchClick)
+                if (showAdd) TopIconChip(NuvIcon.PLUS, "Adicionar", isTopBarFocused && focusedTopBarIndex == 4, onAddGameClick)
+                TopIconChip(NuvIcon.GEAR, "Menu", isTopBarFocused && focusedTopBarIndex == gearIndex, onStartMenuClick)
 
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(tabBg)
-                                .border(
-                                    width = if (isSelected) 1.dp else 0.dp,
-                                    color = tabBorderColor,
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { onTabSelected(index) }
-                                .padding(
-                                    horizontal = if (isCompactHeight) 14.dp else 20.dp,
-                                    vertical = if (isCompactHeight) 5.dp else 7.dp
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = title,
-                                color = textColor,
-                                fontSize = if (isCompactHeight) 11.sp else 13.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                            )
-                        }
+                if (!compact) {
+                    Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 16.dp).background(BorderSubtle))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RealSignalBars(wifiBars)
+                        BatteryIndicator(batteryPct, isCharging)
+                        if (currentTime.isNotBlank()) Text(currentTime, style = MaterialTheme.typography.labelMedium, color = TextPrimary, maxLines = 1)
                     }
                 }
             }
-
-            // [RB] Shoulder Button Micro-Badge
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0x22FFFFFF))
-                    .border(0.5.dp, Color(0x33FFFFFF), RoundedCornerShape(4.dp))
-                    .padding(horizontal = if (isCompactHeight) 5.dp else 6.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "RB",
-                    color = TextPrimary.copy(alpha = 0.8f),
-                    fontSize = if (isCompactHeight) 8.sp else 9.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        // Right Status: Add Game (+) + Signal + Battery + Time
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 14.dp)
-        ) {
-            // Botão Adicionar Jogo (+) - Presente com largura fixa para não deslocar as abas centrais
-            Box(
-                modifier = Modifier
-                    .size(if (isCompactHeight) 26.dp else 34.dp)
-                    .then(
-                        if (selectedTab == 0) {
-                            Modifier
-                                .scale(addScale)
-                                .clip(CircleShape)
-                                .background(if (isAddFocused) Color(0x30FFFFFF) else Color(0x15FFFFFF))
-                                .border(addBorderWidth, if (isAddFocused) Color.White else Color(0x25FFFFFF), CircleShape)
-                                .clickable { onOpenAddGame() }
-                        } else {
-                            Modifier // invisivel mantendo o espaco exato para layout fixo
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (selectedTab == 0) {
-                    Text(
-                        text = "+",
-                        color = Color.White,
-                        fontSize = if (isCompactHeight) 15.sp else 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            // Engrenagem Start Menu tocável (T4.1) / Configurações do Tablet
-            Box(
-                modifier = Modifier
-                    .size(if (isCompactHeight) 26.dp else 34.dp)
-                    .scale(settingsScale)
-                    .clip(CircleShape)
-                    .background(if (isSettingsFocused) Color(0x30FFFFFF) else Color(0x15FFFFFF))
-                    .border(settingsBorderWidth, if (isSettingsFocused) Color.White else Color(0x25FFFFFF), CircleShape)
-                    .clickable { onOpenStartMenu() },
-                contentAlignment = Alignment.Center
-            ) {
-                VectorIconGear(
-                    modifier = Modifier.size(if (isCompactHeight) 14.dp else 18.dp),
-                    tint = Color.White
-                )
-            }
-
-            // Signal + Battery + Time
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp),
-                modifier = Modifier.semantics {
-                    contentDescription = "Bateria: $batteryPct%, Horário: $currentTime"
-                }
-            ) {
-                SignalBarsIcon(
-                    modifier = Modifier.size(
-                        width = if (isCompactHeight) 13.dp else 16.dp,
-                        height = if (isCompactHeight) 10.dp else 12.dp
-                    )
-                )
-
-                BatteryIcon(
-                    percentage = batteryPct,
-                    modifier = Modifier.size(
-                        width = if (isCompactHeight) 18.dp else 22.dp,
-                        height = if (isCompactHeight) 9.dp else 11.dp
-                    )
-                )
-
-                Text(
-                    text = currentTime,
-                    color = TextPrimary,
-                    fontSize = if (isCompactHeight) 11.sp else 13.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
     }
 }
 
 @Composable
-fun SignalBarsIcon(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val totalBars = 4
-        val barWidth = size.width / (totalBars * 1.6f)
-        val gap = barWidth * 0.6f
+private fun TopIconChip(icon: NuvIcon, desc: String, focused: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (focused) SurfaceHigh else SurfaceLow.copy(alpha = 0.55f))
+            .border(if (focused) 1.5.dp else 1.dp, if (focused) FocusRing else BorderSubtle, RoundedCornerShape(9.dp))
+            .clickable(role = Role.Button, onClickLabel = desc, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        VectorIcon(icon, Modifier.size(16.dp), if (focused) TextWhite else TextPrimary)
+    }
+}
 
-        for (i in 0 until totalBars) {
-            val h = size.height * ((i + 1f) / totalBars)
-            val left = i * (barWidth + gap)
-            drawRect(
-                color = NeutralHigh,
-                topLeft = Offset(left, size.height - h),
-                size = Size(barWidth, h)
+/** Signature detail of NuvOS: machined hardware keycap with subtle 1dp top bevel. */
+@Composable
+fun KeycapBadge(label: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 20.dp)
+            .widthIn(min = 22.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(NeutralGlyphBg)
+            .border(1.dp, BorderSubtle, RoundedCornerShape(5.dp))
+            .drawBehind {
+                drawLine(TopBevel, Offset(3f, 1.5f), Offset(size.width - 3f, 1.5f), strokeWidth = 1.dp.toPx())
+            }
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = TextWhite, maxLines = 1)
+    }
+}
+
+@Composable
+private fun RealSignalBars(bars: Int) {
+    Canvas(Modifier.size(15.dp, 11.dp)) {
+        val w = size.width / 5f
+        for (i in 0 until 4) {
+            val h = size.height * (0.35f + i * 0.21f)
+            drawRoundRect(
+                color = if (i < bars) TextPrimary else TextMuted.copy(alpha = 0.28f),
+                topLeft = Offset(i * (w * 1.25f), size.height - h),
+                size = Size(w * 0.85f, h),
+                cornerRadius = CornerRadius(1.dp.toPx())
             )
         }
     }
 }
 
 @Composable
-fun BatteryIcon(percentage: Int, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val capWidth = 2.dp.toPx()
-        val bodyWidth = size.width - capWidth - 1.dp.toPx()
-        val bodyHeight = size.height
-        val corner = 2.dp.toPx()
-
-        // Battery outer shell
-        drawRoundRect(
-            color = NeutralHigh,
-            topLeft = Offset.Zero,
-            size = Size(bodyWidth, bodyHeight),
-            cornerRadius = CornerRadius(corner, corner),
-            style = Stroke(width = 1.3.dp.toPx())
-        )
-
-        // Positive terminal cap
-        drawRoundRect(
-            color = NeutralHigh,
-            topLeft = Offset(bodyWidth + 1.dp.toPx(), bodyHeight * 0.25f),
-            size = Size(capWidth, bodyHeight * 0.5f),
-            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
-        )
-
-        // Inside fill
-        val fillPadding = 2.dp.toPx()
-        val maxFillWidth = bodyWidth - fillPadding * 2
-        val currentFill = (maxFillWidth * (percentage.coerceIn(0, 100) / 100f)).coerceAtLeast(1f)
-
-        drawRoundRect(
-            color = if (percentage <= 20) Color(0xFFDA1725) else NeutralHigh,
-            topLeft = Offset(fillPadding, fillPadding),
-            size = Size(currentFill, bodyHeight - fillPadding * 2),
-            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
-        )
+private fun BatteryIndicator(pct: Int, charging: Boolean) {
+    val fill = when {
+        charging -> StatusGreen
+        pct <= 15 -> DangerBtnText
+        else -> TextPrimary
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.size(19.dp, 10.dp)) {
+            val bw = size.width - 3.dp.toPx()
+            drawRoundRect(TextMuted, Offset.Zero, Size(bw, size.height), CornerRadius(2.dp.toPx()), Stroke(1.1.dp.toPx()))
+            drawRoundRect(TextMuted, Offset(bw + 1.dp.toPx(), size.height * 0.28f), Size(2.dp.toPx(), size.height * 0.44f), CornerRadius(1.dp.toPx()))
+            val innerW = (bw - 4.dp.toPx()) * (pct.coerceIn(0, 100) / 100f)
+            if (innerW > 0f) drawRoundRect(fill, Offset(2.dp.toPx(), 2.dp.toPx()), Size(innerW, size.height - 4.dp.toPx()), CornerRadius(1.dp.toPx()))
+        }
+        Text("$pct%", style = MaterialTheme.typography.labelSmall, color = fill)
     }
 }

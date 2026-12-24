@@ -8,14 +8,15 @@ jobs:
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
-        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x scripts/check-rules.sh && ./scripts/check-rules.sh
-      - run: ./gradlew assembleRelease
+      - run: ./gradlew testDebugUnitTest lintDebug assembleRelease
       - name: Orçamento de tamanho do APK (10 MB)
         run: |
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)

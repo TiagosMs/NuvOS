@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NuvOS</string>
+    <string name="tab_games">Jogos</string>
+    <string name="tab_all_games">Todos os Jogos</string>
+    <string name="tab_emulators">Emuladores</string>
+    <string name="tab_apps">Apps</string>
+    <string name="action_play">Jogar</string>
+    <string name="action_open">Abrir</string>
+    <string name="action_details">Detalhes</string>
+    <string name="action_options">Opções</string>
+    <string name="action_add">Adicionar</string>
+    <string name="action_search">Buscar</string>
+    <string name="action_quick_menu">Menu Rápido</string>
+    <string name="action_back">Voltar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_confirm">Confirmar</string>
+    <string name="action_save">Salvar</string>
+    <string name="action_move">Mover</string>
+    <string name="action_done">Concluir</string>
+    <string name="empty_games_title">Nenhum jogo na tela inicial</string>
+    <string name="empty_games_desc">Adicione jogos Android, atalhos de nuvem ou escaneie suas ROMs nas configurações.</string>
+    <string name="empty_platforms_title">Nenhuma plataforma encontrada</string>
+    <string name="empty_platforms_desc">Adicione pastas de ROMs (memória interna ou microSD) no Menu Iniciar.</string>
+    <string name="empty_emulators_title">Nenhum emulador instalado</string>
+    <string name="empty_emulators_desc">Instale emuladores ou marque aplicativos manualmente em Emuladores.</string>
+    <string name="never_played">Nunca iniciado</string>
+    <string name="played_just_now">Jogado agora há pouco</string>
+    <string name="played_this_hour">Jogado nesta hora</string>
+    <string name="played_today">Jogado hoje</string>
+    <string name="played_yesterday">Jogado ontem</string>
+    <string name="default_player">Jogador</string>
+    <string name="shortcut_pin_title">Adicionar à Tela Inicial?</string>
+    <string name="shortcut_pin_msg">Deseja fixar o atalho \"%1$s\" (%2$s) no NuvOS?</string>
+    <string name="shortcut_pin_ok">\"%1$s\" fixado no NuvOS</string>
+    <string name="shortcut_pin_fail">Falha ao fixar atalho</string>
+    <string name="shortcut_invalid">Pedido de atalho inválido</string>
+</resources>

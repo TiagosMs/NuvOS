@@ -1,281 +1,180 @@
 package com.decklauncher.ui.components
 
+import android.graphics.Bitmap
+import android.view.KeyEvent
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.decklauncher.data.OrderManager
-import com.decklauncher.model.AppItem
-import com.decklauncher.model.ItemType
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.decklauncher.data.*
+import com.decklauncher.model.*
+import com.decklauncher.ui.dialogs.RegisterOverlayKeys
 import com.decklauncher.ui.theme.*
+import java.io.File
 
-/**
- * Game Hub Sheet (Feature 2 Next-Gen):
- * Painel inferior elegante de console (PS5 Activity Sheet) revelado ao pressionar D-PAD DOWN no card selecionado.
- */
+/** Always-mounted PS5-style bottom command deck so enter AND exit animations play smoothly. */
 @Composable
-fun GameHubSheet(
-    app: AppItem,
-    isVisible: Boolean,
-    onDismiss: () -> Unit,
-    onLaunch: () -> Unit,
-    onOptions: () -> Unit,
-    onManageMetadata: () -> Unit,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
+fun GameHubSheet(app: AppItem?, isVisible: Boolean, vm: LauncherViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val isCompactHeight = configuration.screenHeightDp < 520
+    val accent = LocalAccentColor.current
+    val glyphStyle = LocalGlyphStyle.current
     val focusRequester = remember { FocusRequester() }
-    var selectedActionIndex by remember { mutableIntStateOf(0) }
+    var selectedIdx by remember { mutableIntStateOf(0) }
+    var lastApp by remember { mutableStateOf(app) }
+    if (app != null) lastApp = app
+    val target = lastApp
 
     LaunchedEffect(isVisible) {
-        if (isVisible) {
-            selectedActionIndex = 0
-            focusRequester.requestFocus()
+        if (isVisible) { selectedIdx = 0; runCatching { focusRequester.requestFocus() } }
+    }
+
+    fun handleKey(item: AppItem, code: Int): Boolean = when {
+        code == KeyEvent.KEYCODE_DPAD_UP || GlyphMapper.isBackKey(code, glyphStyle) -> {
+            SoundEffectManager.playMenuClose(); vm.closeOverlay(); true
         }
+        code == KeyEvent.KEYCODE_DPAD_LEFT -> { if (selectedIdx > 0) { selectedIdx--; SoundEffectManager.playNavMove() }; true }
+        code == KeyEvent.KEYCODE_DPAD_RIGHT -> { if (selectedIdx < 3) { selectedIdx++; SoundEffectManager.playNavMove() }; true }
+        code == KeyEvent.KEYCODE_BUTTON_X -> { vm.setOverlay(Overlay.GameMetadataEditor(item)); true }
+        code == KeyEvent.KEYCODE_BUTTON_Y -> { SoundEffectManager.playConfirm(); vm.toggleFavorite(item); true }
+        code == KeyEvent.KEYCODE_BUTTON_SELECT -> { vm.setOverlay(Overlay.ItemMenu(item)); true }
+        GlyphMapper.isConfirmKey(code, glyphStyle) -> {
+            when (selectedIdx) {
+                0 -> { vm.closeOverlay(); vm.requestLaunch(item) }
+                1 -> { SoundEffectManager.playConfirm(); vm.toggleFavorite(item) }
+                2 -> vm.setOverlay(Overlay.GameMetadataEditor(item))
+                3 -> vm.setOverlay(Overlay.ItemMenu(item))
+            }
+            true
+        }
+        else -> false
     }
 
-    val platformColor = remember(app) {
-        getPlatformColor(app)
+    if (isVisible && target != null) {
+        RegisterOverlayKeys("game_hub_${target.id}") { code -> handleKey(target, code) }
     }
-
-    val platformName = remember(app) {
-        getPlatformName(app)
-    }
-
-    val entryProgress by animateFloatAsState(
-        targetValue = if (isVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 320, easing = Motion.EmphasizedDecelerate),
-        label = "hub_stagger"
-    )
 
     AnimatedVisibility(
-        visible = isVisible,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = tween(durationMillis = 280, easing = Motion.EmphasizedDecelerate)
-        ) + fadeIn(tween(durationMillis = 180, easing = Motion.EmphasizedDecelerate)),
-        exit = slideOutVertically(
-            targetOffsetY = { it },
-            animationSpec = tween(durationMillis = 160)
-        ) + fadeOut(tween(durationMillis = 120)),
+        visible = isVisible && target != null,
+        enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(Motion.Base, easing = Motion.EaseOut)) + fadeIn(tween(Motion.Fast)),
+        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(Motion.Fast, easing = Motion.EaseOut)) + fadeOut(tween(Motion.Fast)),
         modifier = modifier
     ) {
+        val item = target ?: return@AnimatedVisibility
+        val platform = remember(item.systemId) { PlatformRegistry.get(item.systemId) }
+        val platformLabel = platform?.name ?: when {
+            item.itemType == ItemType.CLOUD -> "Cloud Streaming"
+            item.itemType == ItemType.SHORTCUT -> "Atalho Fixado"
+            item.category == AppCategory.EMULADORES -> "Emulador"
+            else -> "Android"
+        }
+        val platformColor = platform?.let { Color(it.colorHex) } ?: accent
+        val coverFile = remember(item.coverPath, item.id) {
+            item.coverPath?.let(::File)?.takeIf { it.exists() } ?: MediaStore.getCoverFile(context, item.id)
+        }
+        val iconBmp by produceState<Bitmap?>(null, item.packageName, coverFile) {
+            value = if (coverFile == null) MediaStore.loadAppIcon(context, item.packageName) else null
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .focusable()
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown) {
-                        when (keyEvent.nativeKeyEvent.keyCode) {
-                            android.view.KeyEvent.KEYCODE_DPAD_UP,
-                            android.view.KeyEvent.KEYCODE_BUTTON_B,
-                            android.view.KeyEvent.KEYCODE_BACK,
-                            android.view.KeyEvent.KEYCODE_ESCAPE -> {
-                                onDismiss()
-                                true
-                            }
-                            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                if (selectedActionIndex > 0) {
-                                    selectedActionIndex--
-                                    com.decklauncher.data.SoundEffectManager.playNavMove()
-                                }
-                                true
-                            }
-                            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                if (selectedActionIndex < 2) {
-                                    selectedActionIndex++
-                                    com.decklauncher.data.SoundEffectManager.playNavMove()
-                                }
-                                true
-                            }
-                            android.view.KeyEvent.KEYCODE_BUTTON_A,
-                            android.view.KeyEvent.KEYCODE_ENTER,
-                            android.view.KeyEvent.KEYCODE_DPAD_CENTER -> {
-                                when (selectedActionIndex) {
-                                    0 -> { onLaunch(); onDismiss() }
-                                    1 -> { onManageMetadata(); onDismiss() }
-                                    2 -> { onOptions(); onDismiss() }
-                                }
-                                true
-                            }
-                            else -> false
-                        }
-                    } else false
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown) false else handleKey(item, ev.nativeKeyEvent.keyCode)
                 }
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFA161A22),
-                            Color(0xFF101318)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.dp,
-                    color = Color(0x30FFFFFF),
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                )
-                .padding(
-                    horizontal = if (isCompactHeight) 24.dp else 36.dp,
-                    vertical = if (isCompactHeight) 12.dp else 18.dp
-                )
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(SurfaceLow.copy(alpha = 0.98f))
+                .border(1.dp, BorderActive, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .drawBehind { drawLine(TopBevel, Offset(24.dp.toPx(), 1f), Offset(size.width - 24.dp.toPx(), 1f), 1.dp.toPx()) }
+                .padding(horizontal = 24.dp, vertical = 16.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
-            ) {
-                // Top Indicator de arraste / fechar
-                Box(
-                    modifier = Modifier
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0x35FFFFFF))
-                        .align(Alignment.CenterHorizontally)
-                        .clickable { onDismiss() }
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            alpha = (entryProgress * 1.2f).coerceIn(0f, 1f)
-                            translationY = (1f - entryProgress) * 14.dp.toPx()
-                        },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Badge de Plataforma com cor oficial
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(platformColor.copy(alpha = 0.20f))
-                                    .border(0.8.dp, platformColor.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = platformName.uppercase(),
-                                    color = platformColor,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            // Tag de controle compatível
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0x18FFFFFF))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "GAMEPAD 100%",
-                                    color = NeutralHigh,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    // Anchor thumbnail (cover or real app icon)
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SurfaceMid)
+                            .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp)),
+                        Alignment.Center
+                    ) {
+                        when {
+                            coverFile != null -> AsyncImage(
+                                model = ImageRequest.Builder(context).data(coverFile).size(160, 160).build(),
+                                contentDescription = item.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                            )
+                            iconBmp != null -> Image(iconBmp!!.asImageBitmap(), item.label, Modifier.fillMaxSize().padding(6.dp).clip(RoundedCornerShape(8.dp)))
+                            else -> VectorIcon(NuvIcon.GAMEPAD, Modifier.size(26.dp), TextPrimary)
                         }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = app.label,
-                            color = TextWhite,
-                            fontSize = if (isCompactHeight) 16.sp else 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
 
-                    // Informações de Sessão
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = OrderManager.formatLastPlayed(context, app.id),
-                            color = NeutralHigh,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = "Tempo: " + OrderManager.formatPlayTime(context, app.id),
-                            color = TextPrimary.copy(alpha = 0.7f),
-                            fontSize = 10.sp
-                        )
+                    // Title + quiet editorial facts
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(platformColor))
+                            val facts = buildList {
+                                add(platformLabel)
+                                item.year?.let { add(it.toString()) }
+                                item.genre?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                if (item.discPaths.size > 1) add("${item.discPaths.size} discos")
+                            }.joinToString("  ·  ")
+                            Text(facts, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(item.label, style = MaterialTheme.typography.headlineSmall, color = TextWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!item.synopsis.isNullOrBlank()) {
+                            Text(item.synopsis, style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    // Tabular session telemetry
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(LibraryRepository.formatLastPlayed(item.lastPlayedAt), style = MaterialTheme.typography.labelMedium, color = TextWhite)
+                        Text("${LibraryRepository.formatPlayTime(item.playSeconds)}  ·  ${item.playCount}x", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                     }
                 }
 
-                // Linha de Ações Rápidas do Hub
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            alpha = (entryProgress * 1.5f - 0.5f).coerceIn(0f, 1f)
-                            translationY = (1f - entryProgress) * 10.dp.toPx()
-                        },
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HubActionButton(
-                        letter = "A",
-                        label = "Iniciar Jogo",
-                        isSelected = selectedActionIndex == 0,
-                        isPrimary = true,
-                        accentColor = accentColor,
-                        onClick = { onLaunch(); onDismiss() }
-                    )
-
-                    HubActionButton(
-                        letter = "X",
-                        label = "Metadados",
-                        isSelected = selectedActionIndex == 1,
-                        isPrimary = false,
-                        accentColor = accentColor,
-                        onClick = { onManageMetadata(); onDismiss() }
-                    )
-
-                    HubActionButton(
-                        letter = "SELECT",
-                        label = "Opções",
-                        isSelected = selectedActionIndex == 2,
-                        isPrimary = false,
-                        accentColor = accentColor,
-                        onClick = { onOptions(); onDismiss() }
-                    )
+                // Action Row
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HubButton(GlyphMapper.label(GamepadAction.CONFIRM, glyphStyle), "Iniciar", selectedIdx == 0, primary = true, accent = accent) {
+                        vm.closeOverlay(); vm.requestLaunch(item)
+                    }
+                    HubButton(GlyphMapper.label(GamepadAction.ADD, glyphStyle), if (item.isFavorite) "Favorito" else "Favoritar", selectedIdx == 1, primary = false, accent = accent) {
+                        SoundEffectManager.playConfirm(); vm.toggleFavorite(item)
+                    }
+                    HubButton(GlyphMapper.label(GamepadAction.OPTIONS, glyphStyle), "Metadados", selectedIdx == 2, primary = false, accent = accent) {
+                        vm.setOverlay(Overlay.GameMetadataEditor(item))
+                    }
+                    HubButton(GlyphMapper.label(GamepadAction.SELECT, glyphStyle), "Opções", selectedIdx == 3, primary = false, accent = accent) {
+                        vm.setOverlay(Overlay.ItemMenu(item))
+                    }
                 }
             }
         }
@@ -283,87 +182,28 @@ fun GameHubSheet(
 }
 
 @Composable
-private fun HubActionButton(
-    letter: String,
-    label: String,
-    isSelected: Boolean,
-    isPrimary: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit
-) {
+private fun HubButton(glyph: String, label: String, focused: Boolean, primary: Boolean, accent: Color, onClick: () -> Unit) {
     val bg = when {
-        isSelected && isPrimary -> accentColor
-        isSelected -> NeutralBtnBgFocused
-        isPrimary -> Color(0x30FFFFFF)
-        else -> Color(0x18FFFFFF)
+        focused && primary -> accent
+        focused -> NeutralBtnBgFocused
+        primary -> accent.copy(alpha = 0.58f)
+        else -> NeutralBtnBg
     }
-
-    val borderCol = if (isSelected) Color.White else Color(0x25FFFFFF)
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         modifier = Modifier
+            .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(if (isSelected) 1.5.dp else 1.dp, borderCol, RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button) { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .border(if (focused) 1.5.dp else 1.dp, if (focused) FocusRing else BorderSubtle, RoundedCornerShape(10.dp))
+            .drawBehind {
+                if (focused || primary) drawLine(TopBevel, Offset(10.dp.toPx(), 1f), Offset(size.width - 10.dp.toPx(), 1f), 1.dp.toPx())
+            }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 6.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .background(if (isSelected && isPrimary) Color(0x33000000) else Color(0x33FFFFFF)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = letter,
-                color = TextWhite,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Text(
-            text = label,
-            color = TextWhite,
-            fontSize = 12.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-        )
-    }
-}
-
-private fun getPlatformColor(app: AppItem): Color {
-    val name = app.label.lowercase()
-    val pkg = (app.packageName ?: "").lowercase()
-    val romPath = (app.romPath ?: "").lowercase()
-
-    return when {
-        romPath.endsWith(".nds") || pkg.contains("drastic") -> Color(0xFF0082C8) // NDS Azul
-        romPath.endsWith(".3ds") || pkg.contains("citra") -> Color(0xFFD12228)  // 3DS Vermelho
-        romPath.endsWith(".gba") || romPath.endsWith(".gbc") -> Color(0xFF7E38B7) // GBA Roxo
-        romPath.endsWith(".iso") || romPath.endsWith(".chd") || pkg.contains("aethersx2") || pkg.contains("nether") -> Color(0xFF003791) // PS2 Azul Marinho
-        romPath.endsWith(".nsp") || romPath.endsWith(".xci") || pkg.contains("yuzu") || pkg.contains("suyu") -> Color(0xFFE60012) // Switch Vermelho
-        romPath.endsWith(".pbp") || pkg.contains("ppsspp") -> Color(0xFF2672EC) // PSP Azul
-        app.itemType == ItemType.CLOUD -> Color(0xFF0078D7) // Cloud Azul
-        else -> Color(0xFF3DDC84) // Android Verde
-    }
-}
-
-private fun getPlatformName(app: AppItem): String {
-    val pkg = (app.packageName ?: "").lowercase()
-    val romPath = (app.romPath ?: "").lowercase()
-
-    return when {
-        romPath.endsWith(".nds") || pkg.contains("drastic") -> "Nintendo DS"
-        romPath.endsWith(".3ds") || pkg.contains("citra") -> "Nintendo 3DS"
-        romPath.endsWith(".gba") -> "Game Boy Advance"
-        romPath.endsWith(".gbc") -> "Game Boy Color"
-        romPath.endsWith(".iso") || romPath.endsWith(".chd") || pkg.contains("aethersx2") || pkg.contains("nether") -> "PlayStation 2"
-        romPath.endsWith(".nsp") || romPath.endsWith(".xci") || pkg.contains("yuzu") || pkg.contains("suyu") -> "Nintendo Switch"
-        romPath.endsWith(".pbp") || pkg.contains("ppsspp") -> "PSP"
-        app.itemType == ItemType.CLOUD -> "Cloud Streaming"
-        app.itemType == ItemType.ROM -> "Emulador"
-        else -> "Android Nativo"
+        KeycapBadge(glyph)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = TextWhite, maxLines = 1)
     }
 }

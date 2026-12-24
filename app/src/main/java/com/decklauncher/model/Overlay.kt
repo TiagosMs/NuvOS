@@ -1,27 +1,45 @@
 package com.decklauncher.model
 
-import com.decklauncher.model.AppItem
-
 sealed interface Overlay {
     data object None : Overlay
-    data class ItemMenu(val app: AppItem) : Overlay
-    data object StartMenu : Overlay
-    data class EmulatorGames(val app: AppItem) : Overlay
-    data class EditCover(val app: AppItem) : Overlay
-    data class EditHero(val app: AppItem) : Overlay
-    data class EditLogo(val app: AppItem) : Overlay
-    data class ManageMetadata(val app: AppItem) : Overlay
-    data class SelectMusic(val app: AppItem) : Overlay
-    data class SelectIntro(val app: AppItem) : Overlay
-    data object AddGameOptions : Overlay
-    data object SteamGridApiKey : Overlay
-    data object IidbApiKey : Overlay
-    data object ChangeAvatar : Overlay
-    data object InitialSetup : Overlay
-    data class ConfirmAction(
+    data object Wizard : Overlay
+    data class StartMenu(val initialTab: Int = 0) : Overlay
+    data object QuickAccess : Overlay
+    data class GameHub(val item: AppItem) : Overlay
+    data class ItemMenu(val item: AppItem) : Overlay
+    data class PlatformGames(
+        val title: String,
+        val systemId: String? = null,
+        val emulatorPackage: String? = null
+    ) : Overlay
+    data object Search : Overlay
+    data object Stores : Overlay
+    data object FileManagerPicker : Overlay
+    data class MediaPicker(val item: AppItem, val slot: MediaSlot) : Overlay
+    data class GameMetadataEditor(val item: AppItem) : Overlay
+    data object AddGame : Overlay
+    data class EmulatorOverride(val item: AppItem) : Overlay
+    data class IntroPicker(val item: AppItem) : Overlay
+    data class DiscPicker(val item: AppItem) : Overlay
+    data object AvatarPicker : Overlay
+    data object CustomEmulators : Overlay
+    data class ConfigureEmulator(val packageName: String, val label: String) : Overlay
+    data object RomFolders : Overlay
+    data object CollectionsManager : Overlay
+    data object BackupRestore : Overlay
+    data class BatchScrape(val items: List<AppItem>, val missingOnly: Boolean = true) : Overlay
+    data class TextInput(
+        val title: String,
+        val hint: String,
+        val initial: String = "",
+        val secret: Boolean = false,
+        val onSave: (String) -> Unit
+    ) : Overlay
+    data class Confirm(
         val title: String,
         val message: String,
-        val confirmLabel: String = "Confirmar",
+        val confirmLabel: String,
+        val isDestructive: Boolean = false,
         val onConfirm: () -> Unit
     ) : Overlay
 }

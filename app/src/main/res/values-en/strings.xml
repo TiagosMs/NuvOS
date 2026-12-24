@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NuvOS</string>
+    <string name="tab_games">Games</string>
+    <string name="tab_all_games">All Games</string>
+    <string name="tab_emulators">Emulators</string>
+    <string name="tab_apps">Apps</string>
+    <string name="action_play">Play</string>
+    <string name="action_open">Open</string>
+    <string name="action_details">Details</string>
+    <string name="action_options">Options</string>
+    <string name="action_add">Add</string>
+    <string name="action_search">Search</string>
+    <string name="action_quick_menu">Quick Menu</string>
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_save">Save</string>
+    <string name="action_move">Move</string>
+    <string name="action_done">Done</string>
+    <string name="empty_games_title">No games on Home yet</string>
+    <string name="empty_games_desc">Add Android games, cloud shortcuts, or scan your ROM folders in Settings.</string>
+    <string name="empty_platforms_title">No platforms found</string>
+    <string name="empty_platforms_desc">Add ROM folders (internal storage or microSD) in the Start Menu.</string>
+    <string name="empty_emulators_title">No emulators detected</string>
+    <string name="empty_emulators_desc">Install emulators or register custom ones in the Start Menu.</string>
+    <string name="never_played">Never played</string>
+    <string name="played_just_now">Played just now</string>
+    <string name="played_this_hour">Played this hour</string>
+    <string name="played_today">Played today</string>
+    <string name="played_yesterday">Played yesterday</string>
+    <string name="default_player">Player</string>
+    <string name="shortcut_pin_title">Pin to Home?</string>
+    <string name="shortcut_pin_msg">Pin \"%1$s\" (%2$s) to NuvOS?</string>
+    <string name="shortcut_pin_ok">Pinned \"%1$s\" to NuvOS</string>
+    <string name="shortcut_pin_fail">Could not pin shortcut</string>
+    <string name="shortcut_invalid">Invalid shortcut request</string>
+</resources>

@@ -3,58 +3,96 @@
     "package": "org.ppsspp.ppsspp",
     "name": "PPSSPP",
     "systems": ["psp"],
-    "extensions": ["iso", "cso", "pbp"],
+    "extensions": ["iso", "cso", "pbp", "chd", "elf"],
     "intro": "psp",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "type": "application/octet-stream",
-      "data": "{uri}"
-    }
+    "launch": { "action": "android.intent.action.VIEW", "type": "application/octet-stream", "data": "{uri}" }
   },
   {
     "package": "org.ppsspp.ppssppgold",
     "name": "PPSSPP Gold",
     "systems": ["psp"],
-    "extensions": ["iso", "cso", "pbp"],
+    "extensions": ["iso", "cso", "pbp", "chd", "elf"],
     "intro": "psp",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "type": "application/octet-stream",
-      "data": "{uri}"
-    }
+    "launch": { "action": "android.intent.action.VIEW", "type": "application/octet-stream", "data": "{uri}" }
   },
   {
     "package": "xyz.aethersx2.android",
-    "name": "AetherSX2",
+    "name": "AetherSX2 / NetherSX2",
     "systems": ["ps2"],
-    "extensions": ["iso", "chd", "bin", "cso", "gz"],
+    "extensions": ["iso", "chd", "bin", "cso", "gz", "m3u"],
     "intro": "ps2",
     "launch": {
       "action": "android.intent.action.MAIN",
       "component": "xyz.aethersx2.android/xyz.aethersx2.android.MainActivity",
-      "bootPath": "{path}"
+      "extras": { "bootPath": "{path}" }
     }
   },
   {
     "package": "xyz.nethersx2.android",
     "name": "NetherSX2",
     "systems": ["ps2"],
-    "extensions": ["iso", "chd", "bin", "cso", "gz"],
+    "extensions": ["iso", "chd", "bin", "cso", "gz", "m3u"],
     "intro": "ps2",
     "launch": {
       "action": "android.intent.action.MAIN",
       "component": "xyz.nethersx2.android/xyz.nethersx2.android.MainActivity",
-      "bootPath": "{path}"
+      "extras": { "bootPath": "{path}" }
+    }
+  },
+  {
+    "package": "com.armsx2",
+    "name": "ARMSX2",
+    "systems": ["ps2"],
+    "extensions": ["iso", "chd", "bin", "cso", "gz", "m3u"],
+    "intro": "ps2",
+    "launch": {
+      "action": "android.intent.action.VIEW",
+      "component": "com.armsx2/com.armsx2.MainActivity",
+      "data": "{uri}"
     }
   },
   {
     "package": "org.dolphinemu.dolphinemu",
     "name": "Dolphin Emulator",
     "systems": ["gamecube", "wii"],
-    "extensions": ["gcm", "iso", "wbfs", "rvz", "ciso"],
+    "extensions": ["gcm", "iso", "wbfs", "rvz", "ciso", "gcz", "dol", "wad", "m3u"],
     "intro": "gamecube",
     "launch": {
+      "action": "android.intent.action.MAIN",
+      "component": "org.dolphinemu.dolphinemu/org.dolphinemu.dolphinemu.ui.main.MainActivity",
+      "extras": { "AutoStartFile": "{path}" }
+    }
+  },
+  {
+    "package": "org.dolphinemu.dolphinemu.debug",
+    "name": "Dolphin (Dev)",
+    "systems": ["gamecube", "wii"],
+    "extensions": ["gcm", "iso", "wbfs", "rvz", "ciso", "gcz", "dol", "wad", "m3u"],
+    "intro": "gamecube",
+    "launch": {
+      "action": "android.intent.action.MAIN",
+      "component": "org.dolphinemu.dolphinemu.debug/org.dolphinemu.dolphinemu.ui.main.MainActivity",
+      "extras": { "AutoStartFile": "{path}" }
+    }
+  },
+  {
+    "package": "info.cemu.cemu",
+    "name": "Cemu",
+    "systems": ["wiiu"],
+    "extensions": ["wua", "wux", "wud", "rpx", "wuhb"],
+    "intro": "wiiu",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "dev.dfd.fractal",
+    "name": "Fractal (Wii U)",
+    "systems": ["wiiu"],
+    "extensions": ["wua", "wux", "wud", "wuhb", "iso"],
+    "intro": "wiiu",
+    "launch": {
       "action": "android.intent.action.VIEW",
+      "component": "dev.dfd.fractal/dev.dfd.fractal.emulation.EmulationActivity",
+      "type": "*/*",
       "data": "{uri}"
     }
   },
@@ -62,22 +100,65 @@
     "package": "me.magnum.melonds",
     "name": "melonDS",
     "systems": ["nds"],
-    "extensions": ["nds"],
+    "extensions": ["nds", "dsi", "zip", "7z"],
     "intro": "nds",
     "launch": {
       "action": "me.magnum.melonds.LAUNCH_ROM",
       "component": "me.magnum.melonds/me.magnum.melonds.ui.emulator.EmulatorActivity",
-      "uriExtra": "uri"
+      "extras": { "uri": "{uri}" }
     }
   },
   {
     "package": "com.dsemu.drastic",
     "name": "DraStic",
     "systems": ["nds"],
-    "extensions": ["nds"],
+    "extensions": ["nds", "zip", "7z"],
     "intro": "nds",
     "launch": {
+      "action": "android.intent.action.MAIN",
+      "component": "com.dsemu.drastic/com.dsemu.drastic.DraSticActivity",
+      "extras": { "GAMEPATH": "{path}" }
+    }
+  },
+  {
+    "package": "io.github.azahar_emu.azahar",
+    "name": "Azahar",
+    "systems": ["3ds"],
+    "extensions": ["3ds", "cci", "cxi", "cia", "z3ds", "3dsx"],
+    "intro": "3ds",
+    "launch": {
       "action": "android.intent.action.VIEW",
+      "component": "io.github.azahar_emu.azahar/org.citra.citra_emu.activities.EmulationActivity",
+      "extras": { "SelectedGame": "{uri}" },
+      "data": "{uri}"
+    }
+  },
+  {
+    "package": "io.github.azaharplus.azaharplus",
+    "name": "AzaharPlus",
+    "systems": ["3ds"],
+    "extensions": ["3ds", "cci", "cxi", "cia", "z3ds", "3dsx"],
+    "intro": "3ds",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "io.github.mandarine3ds.mandarine",
+    "name": "Mandarine",
+    "systems": ["3ds"],
+    "extensions": ["3ds", "cci", "cxi", "cia", "z3ds"],
+    "intro": "3ds",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "io.github.lime3ds.android",
+    "name": "Lime3DS / Azahar",
+    "systems": ["3ds"],
+    "extensions": ["3ds", "cci", "cxi", "cia", "z3ds"],
+    "intro": "3ds",
+    "launch": {
+      "action": "android.intent.action.VIEW",
+      "component": "io.github.lime3ds.android/org.citra.citra_emu.activities.EmulationActivity",
+      "type": "application/octet-stream",
       "data": "{uri}"
     }
   },
@@ -85,106 +166,103 @@
     "package": "org.citra.citra_emu",
     "name": "Citra",
     "systems": ["3ds"],
-    "extensions": ["3ds", "cia", "cxi"],
+    "extensions": ["3ds", "cci", "cxi", "cia"],
+    "intro": "3ds",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "org.citra.emu",
+    "name": "Citra MMJ",
+    "systems": ["3ds"],
+    "extensions": ["3ds", "cci", "cxi", "cia"],
     "intro": "3ds",
     "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
+      "action": "android.intent.action.MAIN",
+      "component": "org.citra.emu/org.citra.emu.ui.EmulationActivity",
+      "extras": { "GamePath": "{path}" }
     }
   },
   {
-    "package": "io.github.lime3ds.android",
-    "name": "Lime3DS",
-    "systems": ["3ds"],
-    "extensions": ["3ds", "cia", "cxi"],
-    "intro": "3ds",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
-    }
+    "package": "dev.eden.eden_emulator",
+    "name": "Eden",
+    "systems": ["switch"],
+    "extensions": ["nsp", "xci", "nca", "nro"],
+    "intro": "switch",
+    "launch": { "action": "android.intent.action.VIEW", "type": "application/octet-stream", "data": "{uri}" }
+  },
+  {
+    "package": "org.citron.citron_emu",
+    "name": "Citron",
+    "systems": ["switch"],
+    "extensions": ["nsp", "xci", "nca", "nro"],
+    "intro": "switch",
+    "launch": { "action": "android.intent.action.VIEW", "type": "application/octet-stream", "data": "{uri}" }
+  },
+  {
+    "package": "org.sudachi.sudachi_emu.ea",
+    "name": "Sudachi",
+    "systems": ["switch"],
+    "extensions": ["nsp", "xci", "nca", "nro"],
+    "intro": "switch",
+    "launch": { "action": "android.intent.action.VIEW", "type": "application/octet-stream", "data": "{uri}" }
+  },
+  {
+    "package": "org.yuzu.yuzu_emu",
+    "name": "Yuzu",
+    "systems": ["switch"],
+    "extensions": ["nsp", "xci", "nca", "nro"],
+    "intro": "switch",
+    "launch": { "action": "android.intent.action.VIEW", "type": "application/octet-stream", "data": "{uri}" }
+  },
+  {
+    "package": "dev.suyu.suyu_emu",
+    "name": "Suyu",
+    "systems": ["switch"],
+    "extensions": ["nsp", "xci", "nca", "nro"],
+    "intro": "switch",
+    "launch": { "action": "android.intent.action.VIEW", "type": "application/octet-stream", "data": "{uri}" }
+  },
+  {
+    "package": "com.orion.emu",
+    "name": "Orion Emu",
+    "systems": ["switch", "3ds", "nds", "gba", "ps1", "psp", "ps2", "gamecube", "wii"],
+    "extensions": ["nsp", "xci", "3ds", "nds", "gba", "iso", "chd", "rvz", "wbfs"],
+    "intro": "switch",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
   },
   {
     "package": "com.github.stenzek.duckstation",
     "name": "DuckStation",
     "systems": ["ps1"],
-    "extensions": ["chd", "cue", "iso", "bin", "pbp"],
+    "extensions": ["chd", "cue", "m3u", "iso", "pbp", "img", "ecm"],
     "intro": "ps1",
     "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
-    }
-  },
-  {
-    "package": "com.explusalpha.Snes9xPlus",
-    "name": "Snes9x EX+",
-    "systems": ["snes"],
-    "extensions": ["sfc", "smc"],
-    "intro": "snes",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
-    }
-  },
-  {
-    "package": "com.fastemulator.gba",
-    "name": "My Boy!",
-    "systems": ["gba"],
-    "extensions": ["gba"],
-    "intro": "gba",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
-    }
-  },
-  {
-    "package": "org.mupen64plusae.v3.fzurita",
-    "name": "Mupen64Plus FZ",
-    "systems": ["n64"],
-    "extensions": ["n64", "z64", "v64"],
-    "intro": "n64",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
-    }
-  },
-  {
-    "package": "io.recompiled.redream",
-    "name": "Redream",
-    "systems": ["dreamcast"],
-    "extensions": ["cdi", "gdi", "chd"],
-    "intro": "dreamcast",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
-    }
-  },
-  {
-    "package": "com.flycast.emulator",
-    "name": "Flycast",
-    "systems": ["dreamcast"],
-    "extensions": ["cdi", "gdi", "chd"],
-    "intro": "dreamcast",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
+      "action": "android.intent.action.MAIN",
+      "component": "com.github.stenzek.duckstation/com.github.stenzek.duckstation.EmulationActivity",
+      "extras": { "bootPath": "{path}" }
     }
   },
   {
     "package": "org.vita3k.emulator",
     "name": "Vita3K",
     "systems": ["psvita"],
-    "extensions": ["vpk", "zip"],
+    "extensions": ["vpk", "zip", "psvita"],
     "intro": "psvita",
-    "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
-    }
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "org.rpcsx.rpcsx",
+    "name": "RPCSX",
+    "systems": ["ps3"],
+    "extensions": ["iso", "pkg", "ps3"],
+    "intro": "ps3",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
   },
   {
     "package": "com.rfandango.haku_x",
     "name": "Haku X",
     "systems": ["xbox"],
-    "extensions": ["xbe"],
+    "extensions": ["xbe", "xiso", "iso"],
     "intro": "xbox_classic",
     "launch": {
       "action": "android.intent.action.VIEW",
@@ -194,25 +272,183 @@
     }
   },
   {
-    "package": "com.retroarch.aarch64",
-    "name": "RetroArch (64-bit)",
-    "systems": ["arcade", "snes", "nes", "gba", "gb", "gbc", "n64", "genesis", "ps1", "nds"],
-    "extensions": ["zip", "sfc", "smc", "nes", "gba", "gb", "gbc", "z64", "n64", "md", "chd", "cue", "nds"],
-    "intro": "retroarch",
+    "package": "io.recompiled.redream",
+    "name": "Redream",
+    "systems": ["dreamcast"],
+    "extensions": ["chd", "gdi", "cdi", "cue", "m3u"],
+    "intro": "dreamcast",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.flycast.emulator",
+    "name": "Flycast",
+    "systems": ["dreamcast", "arcade"],
+    "extensions": ["chd", "gdi", "cdi", "cue", "m3u", "zip", "7z"],
+    "intro": "dreamcast",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "org.devmiyax.yabasanshioro2.pro",
+    "name": "Yaba Sanshiro 2 Pro",
+    "systems": ["saturn"],
+    "extensions": ["chd", "cue", "iso", "mds", "m3u", "zip"],
+    "intro": "saturn",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "org.devmiyax.yabasanshioro2",
+    "name": "Yaba Sanshiro 2",
+    "systems": ["saturn"],
+    "extensions": ["chd", "cue", "iso", "mds", "m3u", "zip"],
+    "intro": "saturn",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "org.mupen64plusae.v3.fzurita",
+    "name": "Mupen64Plus FZ",
+    "systems": ["n64"],
+    "extensions": ["z64", "n64", "v64", "zip", "7z"],
+    "intro": "n64",
     "launch": {
       "action": "android.intent.action.VIEW",
+      "component": "org.mupen64plusae.v3.fzurita/paulscode.android.mupen64plusae.SplashActivity",
+      "data": "{uri}",
+      "extras": { "romPath": "{path}" }
+    }
+  },
+  {
+    "package": "org.mupen64plusae.v3.fzurita.pro",
+    "name": "Mupen64Plus FZ Pro",
+    "systems": ["n64"],
+    "extensions": ["z64", "n64", "v64", "zip", "7z"],
+    "intro": "n64",
+    "launch": {
+      "action": "android.intent.action.VIEW",
+      "component": "org.mupen64plusae.v3.fzurita.pro/paulscode.android.mupen64plusae.SplashActivity",
+      "data": "{uri}",
+      "extras": { "romPath": "{path}" }
+    }
+  },
+  {
+    "package": "com.explusalpha.Snes9xPlus",
+    "name": "Snes9x EX+",
+    "systems": ["snes"],
+    "extensions": ["sfc", "smc", "zip", "7z"],
+    "intro": "snes",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.explusalpha.NesEmu",
+    "name": "NES.emu",
+    "systems": ["nes"],
+    "extensions": ["nes", "fds", "zip", "7z"],
+    "intro": "nes",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.explusalpha.MdEmu",
+    "name": "MD.emu",
+    "systems": ["genesis", "sms"],
+    "extensions": ["md", "gen", "smd", "sms", "gg", "chd", "cue", "zip", "7z"],
+    "intro": "genesis",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.fastemulator.gba",
+    "name": "My Boy!",
+    "systems": ["gba"],
+    "extensions": ["gba", "zip", "7z"],
+    "intro": "gba",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "it.dbtecno.pizzaboygba",
+    "name": "Pizza Boy A",
+    "systems": ["gba"],
+    "extensions": ["gba", "zip", "7z"],
+    "intro": "gba",
+    "launch": {
+      "action": "android.intent.action.VIEW",
+      "component": "it.dbtecno.pizzaboygba/it.dbtecno.pizzaboygba.MainActivity",
       "data": "{uri}"
+    }
+  },
+  {
+    "package": "it.dbtecno.pizzaboy",
+    "name": "Pizza Boy C",
+    "systems": ["gb", "gbc"],
+    "extensions": ["gb", "gbc", "zip", "7z"],
+    "intro": "gb",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.seleuco.mame4droid",
+    "name": "MAME4droid",
+    "systems": ["arcade"],
+    "extensions": ["zip", "7z"],
+    "intro": "arcade",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.winlator",
+    "name": "Winlator",
+    "systems": ["pc"],
+    "extensions": ["exe", "desktop"],
+    "intro": "pc",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.xiaoji.egggame",
+    "name": "GameHub",
+    "systems": ["pc"],
+    "extensions": ["exe"],
+    "intro": "pc",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.swordfish.lemuroid",
+    "name": "Lemuroid",
+    "systems": ["nes", "snes", "gb", "gbc", "gba", "nds", "n64", "ps1", "psp", "genesis", "sms", "arcade", "pce", "atari2600"],
+    "extensions": ["nes", "sfc", "smc", "gb", "gbc", "gba", "nds", "z64", "n64", "chd", "cue", "iso", "md", "gen", "sms", "gg", "pce", "a26", "zip", "7z"],
+    "intro": "retroarch",
+    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+  },
+  {
+    "package": "com.retroarch.aarch64",
+    "name": "RetroArch (64-bit)",
+    "systems": ["nes", "snes", "gb", "gbc", "gba", "n64", "nds", "ps1", "psp", "genesis", "sms", "saturn", "dreamcast", "arcade", "pce", "neogeo", "atari2600", "wonderswan", "pico8"],
+    "extensions": ["nes", "sfc", "smc", "gb", "gbc", "gba", "z64", "n64", "v64", "nds", "chd", "cue", "m3u", "pbp", "iso", "cso", "md", "gen", "smd", "sms", "gg", "gdi", "cdi", "pce", "a26", "ws", "wsc", "p8", "zip", "7z"],
+    "intro": "retroarch",
+    "isRetroArch": true,
+    "launch": {
+      "action": "android.intent.action.MAIN",
+      "component": "com.retroarch.aarch64/com.retroarch.browser.retroactivity.RetroActivityFuture",
+      "extras": {
+        "ROM": "{path}",
+        "LIBRETRO": "/data/data/com.retroarch.aarch64/cores/{core}",
+        "CONFIGFILE": "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg",
+        "IME": "com.android.inputmethod.latin/.LatinIME",
+        "DATADIR": "/data/data/com.retroarch.aarch64"
+      }
     }
   },
   {
     "package": "com.retroarch",
     "name": "RetroArch",
-    "systems": ["arcade", "snes", "nes", "gba", "gb", "gbc", "n64", "genesis", "ps1", "nds"],
-    "extensions": ["zip", "sfc", "smc", "nes", "gba", "gb", "gbc", "z64", "n64", "md", "chd", "cue", "nds"],
+    "systems": ["nes", "snes", "gb", "gbc", "gba", "n64", "nds", "ps1", "psp", "genesis", "sms", "saturn", "dreamcast", "arcade", "pce", "neogeo", "atari2600", "wonderswan", "pico8"],
+    "extensions": ["nes", "sfc", "smc", "gb", "gbc", "gba", "z64", "n64", "v64", "nds", "chd", "cue", "m3u", "pbp", "iso", "cso", "md", "gen", "smd", "sms", "gg", "gdi", "cdi", "pce", "a26", "ws", "wsc", "p8", "zip", "7z"],
     "intro": "retroarch",
+    "isRetroArch": true,
     "launch": {
-      "action": "android.intent.action.VIEW",
-      "data": "{uri}"
+      "action": "android.intent.action.MAIN",
+      "component": "com.retroarch/com.retroarch.browser.retroactivity.RetroActivityFuture",
+      "extras": {
+        "ROM": "{path}",
+        "LIBRETRO": "/data/data/com.retroarch/cores/{core}",
+        "CONFIGFILE": "/storage/emulated/0/Android/data/com.retroarch/files/retroarch.cfg",
+        "IME": "com.android.inputmethod.latin/.LatinIME",
+        "DATADIR": "/data/data/com.retroarch"
+      }
     }
   }
 ]

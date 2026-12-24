@@ -1,262 +1,219 @@
 package com.decklauncher.ui.components
 
-import androidx.compose.animation.core.*
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.decklauncher.data.rememberAppIcon
+import com.decklauncher.data.MediaStore
+import com.decklauncher.data.PlatformRegistry
 import com.decklauncher.model.AppItem
-import com.decklauncher.ui.theme.Motion
-import com.decklauncher.ui.theme.NeutralBtnBgFocused
-import com.decklauncher.ui.theme.NeutralHigh
-import com.decklauncher.ui.theme.StatusPlaying
-import com.decklauncher.ui.theme.TextPrimary
-import com.decklauncher.ui.theme.TextWhite
+import com.decklauncher.model.CoverAspectMode
+import com.decklauncher.model.PerformanceMode
+import com.decklauncher.ui.theme.*
 import java.io.File
 
-@Composable
-private fun rememberSpecularBreath(): Float {
-    val infiniteTransition = rememberInfiniteTransition(label = "specular_breath")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.84f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "breath_alpha"
-    )
-    return alpha
+fun resolveCardAspectRatio(item: AppItem, mode: CoverAspectMode): Float = when (mode) {
+    CoverAspectMode.PORTRAIT_2_3 -> 0.67f
+    CoverAspectMode.SQUARE_1_1 -> 1.00f
+    CoverAspectMode.LANDSCAPE_4_3 -> 1.33f
+    CoverAspectMode.AUTO -> PlatformRegistry.get(item.systemId)?.aspectRatio ?: 0.67f
 }
 
 /**
- * Card vertical de Jogo no carrossel horizontal estilo Console (Fase 4.5):
- * - Progresso único de seleção (0->1) lido estritamente em drawBehind e graphicsLayer.
- * - Halo iluminado via drawBehind (zero recriação de sombra por frame).
- * - Carregamento otimizado de capa via Coil AsyncImage decodificado no tamanho exato.
- * - Ícone em cache LRU sob demanda (Fase 2.1).
+ * Console Game Card:
+ * - Zero idle looping animations (0 recompositions/s at rest!).
+ * - CompositionLocals hoisted by parent (Google jetpack-compose-performance rule).
+ * - Each fallback card gets its OWN subtle icon-derived tonal wash (never a repetitive single-color clone).
+ * - Focused card lifts cleanly with precision 2dp off-white bezel + top specular edge; NO duplicated bottom label!
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GameCard(
-    app: AppItem,
-    isSelected: Boolean,
-    onSelect: () -> Unit,
-    onLaunch: () -> Unit,
-    onLongClick: () -> Unit = {},
-    isReorderMode: Boolean = false,
-    accentColor: Color = Color.White,
+    item: AppItem,
+    isFocused: Boolean,
+    isReordering: Boolean,
+    cardHeight: Dp,
+    aspectMode: CoverAspectMode,
+    perfMode: PerformanceMode,
+    mediaVersion: Int,
+    context: Context,
+    density: Density,
+    accent: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val configuration = LocalConfiguration.current
-    val isCompactHeight = configuration.screenHeightDp < 520
+    val ratio = remember(item.systemId, aspectMode) { resolveCardAspectRatio(item, aspectMode) }
+    val cardWidth = (cardHeight * ratio).coerceIn(cardHeight * 0.64f, cardHeight * 1.38f)
+    val shape = RoundedCornerShape(14.dp)
 
-    val cardWidth = if (isCompactHeight) 130.dp else 180.dp
-    val cardHeight = if (isCompactHeight) 195.dp else 270.dp
-    val cornerRadiusDp = if (isCompactHeight) 12.dp else 16.dp
-    val fallbackIconSize = if (isCompactHeight) 48.dp else 72.dp
-    val labelFontSize = if (isCompactHeight) 10.sp else 12.sp
+    // Animated states read ONLY inside graphicsLayer (Draw phase — zero recompositions!)
+    val scaleState = animateFloatAsState(if (isFocused) 1.035f else 1.0f, Motion.FocusSpec, label = "s")
+    val liftState = animateFloatAsState(if (isFocused) -4f else 0f, Motion.FocusSpec, label = "y")
+    val alphaState = animateFloatAsState(if (isFocused) 1.0f else 0.78f, Motion.FocusSpec, label = "a")
 
-    // Living Specular Breath (Console focus pulse): ativo estritamente no card selecionado (PERF-01)
-    val breathAlpha = if (isSelected) rememberSpecularBreath() else 1.0f
+    val coverFile = remember(item.coverPath, mediaVersion) {
+        item.coverPath?.let(::File)?.takeIf { it.exists() } ?: MediaStore.getCoverFile(context, item.id)
+    }
+    val hasCover = coverFile != null
+    val iconBitmap by produceState<Bitmap?>(null, item.packageName, hasCover) {
+        value = if (!hasCover) MediaStore.loadAppIcon(context, item.packageName) else null
+    }
+    val platformSpec = remember(item.systemId) { PlatformRegistry.get(item.systemId) }
+    val cardTint by produceState(platformSpec?.let { Color(it.colorHex) } ?: SurfaceElevated, item.id, item.packageName, hasCover) {
+        value = when {
+            platformSpec != null -> Color(platformSpec.colorHex)
+            !hasCover -> MediaStore.extractAuraColor(context, item.id, SurfaceElevated, item.packageName)
+            else -> SurfaceElevated
+        }
+    }
 
-    // Progresso único 0->1 de foco com Harmonic Console Spring (v1.1)
-    val sel = animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = Motion.ConsoleFocusSpring,
-        label = "game_card_sel"
-    )
+    val widthPx = with(density) { cardWidth.roundToPx().coerceAtLeast(160) }
+    val heightPx = with(density) { cardHeight.roundToPx().coerceAtLeast(160) }
 
-    val shape = RoundedCornerShape(cornerRadiusDp)
-    val appIcon = rememberAppIcon(app)
-
-    Column(
+    Box(
         modifier = modifier
-            .width(cardWidth)
-            .semantics { contentDescription = app.label },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .width(cardWidth)
-                .height(cardHeight)
-                .graphicsLayer {
-                    val s = if (isReorderMode) {
-                        0.95f + 0.11f * sel.value
-                    } else {
-                        0.95f + 0.11f * sel.value
-                    }
-                    scaleX = s
-                    scaleY = s
-                    translationY = -8.dp.toPx() * sel.value
-                    alpha = 0.72f + 0.28f * sel.value
+            .size(cardWidth, cardHeight)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+                translationY = liftState.value.dp.toPx()
+                alpha = if (perfMode == PerformanceMode.ECO) 1f else alphaState.value
+            }
+            .clip(shape)
+            .background(SurfaceLow)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .drawWithContent {
+                drawContent()
+                val strokePx = (if (isFocused) 2.dp else 1.dp).toPx()
+                val half = strokePx / 2f
+                val borderCol = when {
+                    isReordering && isFocused -> StatusAmber
+                    isFocused -> FocusRing
+                    else -> BorderSubtle
                 }
-                .clip(shape)
-                .drawWithContent {
-                    drawContent()
-                    val a = sel.value.coerceIn(0f, 1f)
-                    if (a > 0.01f) {
-                        val strokeColor = if (isReorderMode) Color(0xFFF59E0B) else Color.White
-                        val strokeWidth = if (isCompactHeight) 1.5.dp.toPx() else 1.8.dp.toPx()
-                        val dynamicAlpha = a * (if (isSelected) breathAlpha else 1f)
-                        drawRoundRect(
-                            color = strokeColor.copy(alpha = dynamicAlpha),
-                            cornerRadius = CornerRadius(cornerRadiusDp.toPx()),
-                            style = Stroke(strokeWidth)
-                        )
-                    }
-                }
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
-                        if (isSelected) onLaunch() else onSelect()
-                    },
-                    onLongClick = {
-                        onSelect()
-                        onLongClick?.invoke()
-                    }
+                drawRoundRect(
+                    color = borderCol,
+                    topLeft = Offset(half, half),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius(14.dp.toPx() - half),
+                    style = Stroke(width = strokePx)
                 )
-        ) {
+                if (!isFocused) {
+                    drawLine(TopBevel, Offset(14.dp.toPx(), 1f), Offset(size.width - 14.dp.toPx(), 1f), 1.dp.toPx())
+                }
+            }
+    ) {
+        if (coverFile != null) {
+            val useFit = aspectMode == CoverAspectMode.AUTO && ratio > 0.85f
+            if (useFit) {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(cardTint.copy(alpha = 0.22f), SurfaceLow))))
+            }
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(coverFile).setParameter("lm", coverFile.lastModified()).setParameter("v", mediaVersion)
+                    .size(widthPx, heightPx).crossfade(false).build(),
+                contentDescription = item.label,
+                contentScale = if (useFit) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            // Distinct per-app tonal surface + crisp icon + quiet caption
             Box(
-                modifier = Modifier
+                Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF1E1E1E))
+                    .background(Brush.verticalGradient(listOf(cardTint.copy(alpha = 0.20f), SurfaceLow, ColorBgDeep)))
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center
             ) {
-                if (app.coverPath != null) {
-                    val coverFile = remember(app.coverPath) { File(app.coverPath) }
-                    val coverKey = remember(app.coverPath, coverFile.lastModified()) {
-                        "${app.id}_${coverFile.lastModified()}"
-                    }
-                    // Capa decodificada no tamanho exato do card pelo Coil (Fase 2.6)
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(coverFile)
-                            .size(360, 540)
-                            .memoryCacheKey(coverKey)
-                            .diskCacheKey(coverKey)
-                            .crossfade(false)
-                            .build(),
-                        contentDescription = app.label,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else if (appIcon != null) {
-                    // Fundo gradiente estilizado com o ícone do app em cache LRU
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xFF2E2E2E),
-                                        Color(0xFF141414)
-                                    )
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (iconBitmap != null) {
                         Image(
-                            bitmap = appIcon,
-                            contentDescription = app.label,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(fallbackIconSize)
-                                .clip(RoundedCornerShape(if (isCompactHeight) 14.dp else 20.dp))
+                            bitmap = iconBitmap!!.asImageBitmap(),
+                            contentDescription = item.label,
+                            modifier = Modifier.size((cardWidth * 0.44f).coerceIn(42.dp, 68.dp)).clip(RoundedCornerShape(14.dp))
                         )
+                    } else {
+                        VectorIcon(NuvIcon.GAMEPAD, Modifier.size(34.dp), TextPrimary)
                     }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFF282828)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = app.label.take(1).uppercase(),
-                            color = TextWhite,
-                            fontSize = if (isCompactHeight) 28.sp else 42.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (isFocused) TextWhite else TextPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Minimal status metadata badges (top corners)
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(8.dp),
+            Arrangement.SpaceBetween,
+            Alignment.CenterVertically
+        ) {
+            if (platformSpec != null) {
+                Box(Modifier.clip(RoundedCornerShape(4.dp)).background(ColorBgDeep.copy(alpha = 0.84f)).padding(horizontal = 5.dp, vertical = 2.dp)) {
+                    Text(platformSpec.shortName, style = MaterialTheme.typography.labelSmall, color = Color(platformSpec.colorHex))
+                }
+            } else Spacer(Modifier.width(1.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (item.discPaths.size > 1) {
+                    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(ColorBgDeep.copy(alpha = 0.84f)).padding(horizontal = 4.dp, vertical = 2.dp)) {
+                        Text("${item.discPaths.size}D", style = MaterialTheme.typography.labelSmall, color = TextWhite)
+                    }
+                }
+                if (item.isFavorite) {
+                    Box(Modifier.size(18.dp).clip(CircleShape).background(ColorBgDeep.copy(alpha = 0.84f)), Alignment.Center) {
+                        VectorIcon(NuvIcon.STAR_FILLED, Modifier.size(10.dp), StatusAmber)
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 10.dp))
-
-        // Indicador de reprodução sob o card selecionado (Fase 4.5: animação via alpha/translation no graphicsLayer)
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    alpha = sel.value
-                    translationY = (1f - sel.value) * 6.dp.toPx()
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            if (isReorderMode) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(NeutralBtnBgFocused)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "Mover",
-                        color = TextWhite,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            } else {
-                Text(
-                    text = app.label,
-                    color = NeutralHigh,
-                    fontSize = labelFontSize,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
+        // Focused accent signature bar at bottom center of focused card
+        if (isFocused) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp)
+                    .size(width = 24.dp, height = 3.dp)
+                    .clip(CircleShape)
+                    .background(if (isReordering) StatusAmber else accent)
+            )
         }
     }
 }
