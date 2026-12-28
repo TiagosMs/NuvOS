@@ -21,11 +21,12 @@ android {
         applicationId = "com.decklauncher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.0.0"
+        versionCode = 6
+        versionName = "2.0.1"
 
-        buildConfigField("String", "SGDB_API_KEY", "\"${localProps.getProperty("sgdb.apiKey", "")}\"")
-        buildConfigField("String", "IIDB_API_KEY", "\"${localProps.getProperty("iidb.apiKey", "")}\"")
+        val stripApiKeys = providers.gradleProperty("stripApiKeys").orNull == "true"
+        buildConfigField("String", "SGDB_API_KEY", "\"${if (stripApiKeys) "" else localProps.getProperty("sgdb.apiKey", "")}\"")
+        buildConfigField("String", "IIDB_API_KEY", "\"${if (stripApiKeys) "" else localProps.getProperty("iidb.apiKey", "")}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

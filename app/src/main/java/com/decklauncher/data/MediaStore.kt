@@ -24,6 +24,9 @@ object MediaStore {
     private val extrudedLogoCache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount.coerceAtLeast(1)
     }
+    private val backdropCache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount.coerceAtLeast(1)
+    }
     private val auraCache = LruCache<String, Int>(256)
     private val missingIcons = LruCache<String, Boolean>(256)
 
@@ -61,7 +64,6 @@ object MediaStore {
 
     fun getCoverFile(c: Context, appId: String): File? = findFile(c, "covers", "cover_", appId, listOf("webp", "png", "jpg"))
     fun getHeroFile(c: Context, appId: String): File? = findFile(c, "heroes", "hero_", appId, listOf("webp", "png", "jpg"))
-    fun getHeroBlurFile(c: Context, appId: String): File? = findFile(c, "heroes", "hero_blur_", appId, listOf("webp", "jpg"))
     fun getLogoFile(c: Context, appId: String): File? = findFile(c, "logos", "logo_", appId, listOf("webp", "png"))
     fun getSoundbiteFile(c: Context, appId: String): File = File(dir(c, "soundbites"), "${safeKey(appId)}.ogg")
     fun getWallpaperFile(c: Context): File = File(c.filesDir, "custom_wallpaper.webp").let {
@@ -132,6 +134,7 @@ object MediaStore {
     fun trimAllMemory() {
         iconCache.evictAll()
         extrudedLogoCache.evictAll()
+        backdropCache.evictAll()
         auraCache.evictAll()
         missingIcons.evictAll()
     }
@@ -199,15 +202,49 @@ object MediaStore {
         val fitted = fitBitmap(src, 1280, 720)
         val out = File(dir(c, "heroes"), "hero_${safeKey(appId)}.webp")
         writeWebp(fitted, out, lossless = false, quality = 82)
-        // Pre-rendered 1/16 backdrop blur (replaces costly live Modifier.blur)
-        val tinyW = (fitted.width / 16).coerceAtLeast(16)
-        val tinyH = (fitted.height / 16).coerceAtLeast(9)
-        val tiny = Bitmap.createScaledBitmap(fitted, tinyW, tinyH, true)
-        writeWebp(tiny, File(dir(c, "heroes"), "hero_blur_${safeKey(appId)}.webp"), lossless = false, quality = 70)
-        tiny.recycle()
         if (fitted !== src) fitted.recycle()
         invalidateItem(appId)
         out
+    }
+
+    /** Soft photographic light blur computed off-UI-thread (2-pass separable box blur, cached in LRU). */
+    suspend fun loadLightBlurredBackdrop(file: File): Bitmap? = withContext(Dispatchers.Default) {
+        val key = "${file.absolutePath}_${file.lastModified()}"
+        backdropCache.get(key)?.let { return@withContext it }
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, opts)
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return@withContext null
+        opts.inSampleSize = computeInSampleSize(opts.outWidth, opts.outHeight, 360, 202)
+        opts.inJustDecodeBounds = false
+        val raw = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@withContext null
+        val small = fitBitmap(raw, 360, 202)
+        val w = small.width; val h = small.height
+        val src = IntArray(w * h); val tmp = IntArray(w * h)
+        small.getPixels(src, 0, w, 0, 0, w, h)
+        if (small !== raw) small.recycle()
+        raw.recycle()
+        val r = 2; val div = 2 * r + 1
+        repeat(2) {
+            for (y in 0 until h) {
+                val row = y * w; var sr = 0; var sg = 0; var sb = 0
+                for (dx in -r..r) { val p = src[row + dx.coerceIn(0, w - 1)]; sr += (p shr 16) and 0xFF; sg += (p shr 8) and 0xFF; sb += p and 0xFF }
+                for (x in 0 until w) {
+                    tmp[row + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+                    val o = src[row + (x - r).coerceIn(0, w - 1)]; val n = src[row + (x + r + 1).coerceIn(0, w - 1)]
+                    sr += ((n shr 16) and 0xFF) - ((o shr 16) and 0xFF); sg += ((n shr 8) and 0xFF) - ((o shr 8) and 0xFF); sb += (n and 0xFF) - (o and 0xFF)
+                }
+            }
+            for (x in 0 until w) {
+                var sr = 0; var sg = 0; var sb = 0
+                for (dy in -r..r) { val p = tmp[dy.coerceIn(0, h - 1) * w + x]; sr += (p shr 16) and 0xFF; sg += (p shr 8) and 0xFF; sb += p and 0xFF }
+                for (y in 0 until h) {
+                    src[y * w + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+                    val o = tmp[(y - r).coerceIn(0, h - 1) * w + x]; val n = tmp[(y + r + 1).coerceIn(0, h - 1) * w + x]
+                    sr += ((n shr 16) and 0xFF) - ((o shr 16) and 0xFF); sg += ((n shr 8) and 0xFF) - ((o shr 8) and 0xFF); sb += (n and 0xFF) - (o and 0xFF)
+                }
+            }
+        }
+        Bitmap.createBitmap(src, w, h, Bitmap.Config.ARGB_8888).also { backdropCache.put(key, it) }
     }
 
     suspend fun saveLogoBitmap(c: Context, appId: String, src: Bitmap): File = withContext(Dispatchers.IO) {

@@ -18,7 +18,7 @@ object HttpClient {
     const val MAX_MEDIA_BYTES = 12 * 1024 * 1024
 
     @Volatile private var client: OkHttpClient? = null
-    private val gate = Semaphore(2)
+    private val gate = Semaphore(4)
 
     fun isSafeHttpsUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false

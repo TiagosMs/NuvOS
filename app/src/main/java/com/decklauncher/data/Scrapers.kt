@@ -23,6 +23,21 @@ object Scrapers {
     private val LIBRETRO_BAD = Regex("[&*/:`<>?\\\\|\"]")
 
     private fun enc(s: String): String = URLEncoder.encode(s.trim(), "UTF-8").replace("+", "%20")
+    private fun JSONObject.optStr(k: String): String? = if (isNull(k)) null else optString(k).takeIf { it.isNotBlank() }
+
+    fun isMissingApiKey(c: Context, p: ArtworkProvider): Boolean = when (p) {
+        ArtworkProvider.STEAMGRIDDB -> PrefsStore.sgdbApiKey(c).isBlank()
+        ArtworkProvider.IIDB -> PrefsStore.iidbApiKey(c).isBlank()
+        ArtworkProvider.SCREENSCRAPER -> PrefsStore.screenScraperUser(c).isBlank() || PrefsStore.screenScraperPass(c).isBlank()
+        ArtworkProvider.LIBRETRO -> false
+    }
+
+    internal fun iidbAssetTypesFor(slot: MediaSlot): List<String> = when (slot) {
+        MediaSlot.COVER -> listOf("boxart", "iisu_boxart")
+        MediaSlot.HERO -> listOf("hero", "banner", "screenshot")
+        MediaSlot.LOGO -> listOf("logo")
+        MediaSlot.MUSIC -> listOf("soundbite")
+    }
 
     // --- 1. Unified Game Search (User picks matched game — no blind games.first()!) ---
     suspend fun searchGames(
@@ -57,25 +72,20 @@ object Scrapers {
     }
 
     // --- SteamGridDB ---
-    private suspend fun searchSgdbGames(c: Context, query: String): List<SearchGameCandidate> {
+    private suspend fun searchSgdbGames(c: Context, query: String, useNegativeCache: Boolean = false): List<SearchGameCandidate> {
         val key = PrefsStore.sgdbApiKey(c)
         if (key.isBlank()) return emptyList()
         val negKey = "sgdb_search_${query.lowercase()}"
         val db = LauncherDb.get(c)
-        if (db.isNegativelyCached(negKey)) return emptyList()
+        if (useNegativeCache && db.isNegativelyCached(negKey)) return emptyList()
 
-        val raw = HttpClient.getString(c, "$SGDB_BASE/search/autocomplete/${enc(query)}", mapOf("Authorization" to "Bearer $key")).getOrNull()
-            ?: return emptyList()
+        val raw = HttpClient.getString(c, "$SGDB_BASE/search/autocomplete/${enc(query)}", mapOf("Authorization" to "Bearer $key")).getOrNull() ?: return emptyList()
         val arr = runCatching { JSONObject(raw).takeIf { it.optBoolean("success") }?.optJSONArray("data") }.getOrNull()
-        if (arr == null || arr.length() == 0) {
-            db.putNegativeCache(negKey)
-            return emptyList()
-        }
-        val base = (0 until minOf(arr.length(), 16)).mapNotNull { i ->
+        if (arr == null || arr.length() == 0) { if (useNegativeCache) db.putNegativeCache(negKey); return emptyList() }
+        val base = (0 until minOf(arr.length(), 12)).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val year = o.optLong("release_date", 0L).takeIf { it > 0 }?.let { java.util.Calendar.getInstance().apply { timeInMillis = it * 1000L }.get(java.util.Calendar.YEAR) }
-            val verified = o.optBoolean("verified", false)
-            SearchGameCandidate(o.getLong("id").toString(), o.getString("name"), ArtworkProvider.STEAMGRIDDB, year, if (verified) "Verificado" else null)
+            SearchGameCandidate(o.getLong("id").toString(), o.getString("name"), ArtworkProvider.STEAMGRIDDB, year, if (o.optBoolean("verified")) "Verificado" else null)
         }
         return coroutineScope {
             base.map { cand ->
@@ -83,8 +93,7 @@ object Scrapers {
                     val gid = cand.id.toLongOrNull() ?: return@async cand
                     val gridRaw = HttpClient.getString(c, "$SGDB_BASE/grids/game/$gid?limit=1", mapOf("Authorization" to "Bearer $key")).getOrNull()
                     val first = gridRaw?.let { runCatching { JSONObject(it).optJSONArray("data")?.optJSONObject(0) }.getOrNull() }
-                    val thumb = first?.optString("thumb")?.takeIf { HttpClient.isSafeHttpsUrl(it) }
-                        ?: first?.optString("url")?.takeIf { HttpClient.isSafeHttpsUrl(it) }
+                    val thumb = first?.optStr("thumb")?.takeIf { HttpClient.isSafeHttpsUrl(it) } ?: first?.optStr("url")?.takeIf { HttpClient.isSafeHttpsUrl(it) }
                     cand.copy(thumbUrl = thumb)
                 }
             }.awaitAll()
@@ -94,84 +103,56 @@ object Scrapers {
     private suspend fun fetchSgdbMedia(c: Context, gameId: Long, slot: MediaSlot): List<MediaCandidate> {
         val key = PrefsStore.sgdbApiKey(c)
         if (key.isBlank() || slot == MediaSlot.MUSIC) return emptyList()
-        val endpoint = when (slot) {
-            MediaSlot.COVER -> "grids/game/$gameId"
-            MediaSlot.HERO -> "heroes/game/$gameId"
-            MediaSlot.LOGO -> "logos/game/$gameId"
-            MediaSlot.MUSIC -> return emptyList()
-        }
-        val raw = HttpClient.getString(c, "$SGDB_BASE/$endpoint", mapOf("Authorization" to "Bearer $key")).getOrNull() ?: return emptyList()
+        val ep = when (slot) { MediaSlot.COVER -> "grids/game/$gameId"; MediaSlot.HERO -> "heroes/game/$gameId"; MediaSlot.LOGO -> "logos/game/$gameId"; MediaSlot.MUSIC -> return emptyList() }
+        val raw = HttpClient.getString(c, "$SGDB_BASE/$ep", mapOf("Authorization" to "Bearer $key")).getOrNull() ?: return emptyList()
         val arr = runCatching { JSONObject(raw).takeIf { it.optBoolean("success") }?.optJSONArray("data") }.getOrNull() ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val url = o.optString("url").takeIf { HttpClient.isSafeHttpsUrl(it) } ?: return@mapNotNull null
-            val thumb = o.optString("thumb").takeIf { HttpClient.isSafeHttpsUrl(it) } ?: url
-            val dims = "${o.optInt("width")}×${o.optInt("height")}"
-            MediaCandidate(o.getLong("id").toString(), o.optString("style", "artwork"), url, thumb, ArtworkProvider.STEAMGRIDDB, dims)
+            val url = o.optStr("url")?.takeIf { HttpClient.isSafeHttpsUrl(it) } ?: return@mapNotNull null
+            val thumb = o.optStr("thumb")?.takeIf { HttpClient.isSafeHttpsUrl(it) } ?: url
+            MediaCandidate(o.getLong("id").toString(), o.optStr("style") ?: "artwork", url, thumb, ArtworkProvider.STEAMGRIDDB, "${o.optInt("width")}×${o.optInt("height")}")
         }
     }
 
     // --- iiDB / iiSU Network ---
-    private suspend fun searchIidbGames(c: Context, query: String): List<SearchGameCandidate> {
+    private suspend fun searchIidbGames(c: Context, query: String, useNegativeCache: Boolean = false): List<SearchGameCandidate> {
         val key = PrefsStore.iidbApiKey(c)
         if (key.isBlank()) return emptyList()
         val negKey = "iidb_search_${query.lowercase()}"
         val db = LauncherDb.get(c)
-        if (db.isNegativelyCached(negKey)) return emptyList()
+        if (useNegativeCache && db.isNegativelyCached(negKey)) return emptyList()
 
-        val raw = HttpClient.getString(c, "$IIDB_BASE/search/parents?q=${enc(query)}&limit=15", mapOf("X-API-Key" to key, "Accept" to "application/json")).getOrNull()
-            ?: return emptyList()
-        val arr = runCatching {
-            val root = JSONObject(raw)
-            root.optJSONArray("results") ?: root.optJSONArray("candidates")
-        }.getOrNull()
-        if (arr == null || arr.length() == 0) {
-            db.putNegativeCache(negKey)
-            return emptyList()
-        }
+        val raw = HttpClient.getString(c, "$IIDB_BASE/search/parents?q=${enc(query)}&limit=15", mapOf("X-API-Key" to key, "Accept" to "application/json")).getOrNull() ?: return emptyList()
+        val arr = runCatching { JSONObject(raw).let { it.optJSONArray("results") ?: it.optJSONArray("candidates") } }.getOrNull()
+        if (arr == null || arr.length() == 0) { if (useNegativeCache) db.putNegativeCache(negKey); return emptyList() }
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = if (o.has("parent_id")) o.optLong("parent_id") else o.optLong("id")
-            val year = when {
-                o.has("initial_release_year") && !o.isNull("initial_release_year") -> o.optInt("initial_release_year")
-                o.has("year") && !o.isNull("year") -> o.optInt("year")
-                else -> null
-            }
-            SearchGameCandidate(
-                id = id.toString(),
-                title = o.optString("name"),
-                provider = ArtworkProvider.IIDB,
-                year = year,
-                platform = o.optString("primary_platform").takeIf { it.isNotBlank() },
-                thumbUrl = o.optString("boxart_url").takeIf { HttpClient.isSafeHttpsUrl(it) }
-            )
+            val year = when { !o.isNull("initial_release_year") -> o.optInt("initial_release_year"); !o.isNull("year") -> o.optInt("year"); else -> null }
+            SearchGameCandidate(id.toString(), o.optString("name"), ArtworkProvider.IIDB, year, o.optStr("primary_platform"), o.optStr("boxart_url")?.takeIf { HttpClient.isSafeHttpsUrl(it) })
         }
     }
 
     private suspend fun fetchIidbMedia(c: Context, parentId: Long, slot: MediaSlot): List<MediaCandidate> {
         val key = PrefsStore.iidbApiKey(c)
         if (key.isBlank()) return emptyList()
-        // Fixed asset_type: "background" for Hero (was wrongly querying "banner"/"hero"!)
-        val assetType = when (slot) {
-            MediaSlot.COVER -> "boxart"
-            MediaSlot.HERO -> "background"
-            MediaSlot.LOGO -> "logo"
-            MediaSlot.MUSIC -> "soundbite"
+        val headers = mapOf("X-API-Key" to key, "Accept" to "application/json")
+        val seen = HashSet<String>()
+        val out = mutableListOf<MediaCandidate>()
+        for (assetType in iidbAssetTypesFor(slot)) {
+            if (assetType == "screenshot" && out.isNotEmpty()) break
+            val raw = HttpClient.getString(c, "$IIDB_BASE/assets/parents/$parentId/gallery?asset_type=$assetType&limit=25", headers).getOrNull() ?: continue
+            val arr = runCatching { JSONObject(raw).optJSONArray("items") }.getOrNull() ?: continue
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val url = o.optStr("url")?.takeIf { HttpClient.isSafeHttpsUrl(it) && seen.add(it) } ?: continue
+                val thumb = o.optStr("thumbnail_url")?.takeIf { HttpClient.isSafeHttpsUrl(it) } ?: url
+                val name = o.optStr("display_name") ?: "$assetType #${out.size + 1}"
+                val sub = o.optInt("duration_ms", 0).takeIf { it > 0 }?.let { "${it / 1000}s" } ?: o.optStr("resolution").orEmpty()
+                out.add(MediaCandidate(o.optLong("id", out.size.toLong()).toString(), name, url, thumb, ArtworkProvider.IIDB, sub))
+            }
         }
-        val raw = HttpClient.getString(
-            c,
-            "$IIDB_BASE/assets/parents/$parentId/gallery?asset_type=$assetType&limit=30",
-            mapOf("X-API-Key" to key, "Accept" to "application/json")
-        ).getOrNull() ?: return emptyList()
-        val arr = runCatching { JSONObject(raw).optJSONArray("items") }.getOrNull() ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val url = o.optString("url").takeIf { HttpClient.isSafeHttpsUrl(it) } ?: return@mapNotNull null
-            val thumb = o.optString("thumbnail_url").takeIf { HttpClient.isSafeHttpsUrl(it) } ?: url
-            val name = o.optString("display_name").takeIf { it.isNotBlank() } ?: "$assetType #${i + 1}"
-            val sub = o.optInt("duration_ms", 0).takeIf { it > 0 }?.let { "${it / 1000}s" } ?: ""
-            MediaCandidate(o.optLong("id", i.toLong()).toString(), name, url, thumb, ArtworkProvider.IIDB, sub)
-        }
+        return out
     }
 
     // --- Libretro Thumbnails (ZERO API KEY!) ---
@@ -273,27 +254,17 @@ object Scrapers {
 
         // 1. Preferred provider (iiDB or SGDB)
         if (PrefsStore.iidbApiKey(context).isNotBlank()) {
-            val games = searchIidbGames(context, cleanTitle)
-            val best = games.firstOrNull()
+            val best = searchIidbGames(context, cleanTitle, useNegativeCache = missingOnly).firstOrNull()
             if (best != null) {
                 val pid = best.id.toLongOrNull()
-                db.updateMetadata(item.id) {
-                    it.copy(iidbParentId = pid, year = it.year ?: best.year)
-                }
-                if (needCover && best.thumbUrl != null) {
-                    if (MediaStore.downloadAndSave(context, item.id, best.thumbUrl, MediaSlot.COVER) != null) anySaved = true
+                db.updateMetadata(item.id) { it.copy(iidbParentId = pid, year = it.year ?: best.year) }
+                if (needCover) {
+                    val coverUrl = best.thumbUrl ?: pid?.let { fetchIidbMedia(context, it, MediaSlot.COVER).firstOrNull()?.url }
+                    if (coverUrl != null && MediaStore.downloadAndSave(context, item.id, coverUrl, MediaSlot.COVER) != null) anySaved = true
                 }
                 if (pid != null) {
-                    if (needHero) {
-                        fetchIidbMedia(context, pid, MediaSlot.HERO).firstOrNull()?.let {
-                            if (MediaStore.downloadAndSave(context, item.id, it.url, MediaSlot.HERO) != null) anySaved = true
-                        }
-                    }
-                    if (needLogo) {
-                        fetchIidbMedia(context, pid, MediaSlot.LOGO).firstOrNull()?.let {
-                            if (MediaStore.downloadAndSave(context, item.id, it.url, MediaSlot.LOGO) != null) anySaved = true
-                        }
-                    }
+                    if (needHero) fetchIidbMedia(context, pid, MediaSlot.HERO).firstOrNull()?.let { if (MediaStore.downloadAndSave(context, item.id, it.url, MediaSlot.HERO) != null) anySaved = true }
+                    if (needLogo) fetchIidbMedia(context, pid, MediaSlot.LOGO).firstOrNull()?.let { if (MediaStore.downloadAndSave(context, item.id, it.url, MediaSlot.LOGO) != null) anySaved = true }
                 }
             }
         }
@@ -301,10 +272,8 @@ object Scrapers {
         // 2. SteamGridDB (shares single sgdbGameId for Cover + Hero + Logo!)
         if (PrefsStore.sgdbApiKey(context).isNotBlank() && (needCover && MediaStore.getCoverFile(context, item.id) == null || needHero && MediaStore.getHeroFile(context, item.id) == null || needLogo && MediaStore.getLogoFile(context, item.id) == null)) {
             val existingId = db.getMetadata(item.id).sgdbGameId
-            val gid = existingId ?: searchSgdbGames(context, cleanTitle).firstOrNull()?.let { g ->
-                val parsed = g.id.toLongOrNull()
-                if (parsed != null) db.updateMetadata(item.id) { it.copy(sgdbGameId = parsed, year = it.year ?: g.year) }
-                parsed
+            val gid = existingId ?: searchSgdbGames(context, cleanTitle, useNegativeCache = missingOnly).firstOrNull()?.let { g ->
+                g.id.toLongOrNull()?.also { parsed -> db.updateMetadata(item.id) { it.copy(sgdbGameId = parsed, year = it.year ?: g.year) } }
             }
             if (gid != null) {
                 if (MediaStore.getCoverFile(context, item.id) == null) {

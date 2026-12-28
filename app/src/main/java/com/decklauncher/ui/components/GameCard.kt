@@ -178,32 +178,6 @@ fun GameCard(
             }
         }
 
-        // Minimal status metadata badges (top corners)
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(8.dp),
-            Arrangement.SpaceBetween,
-            Alignment.CenterVertically
-        ) {
-            if (platformSpec != null) {
-                Box(Modifier.clip(RoundedCornerShape(4.dp)).background(ColorBgDeep.copy(alpha = 0.84f)).padding(horizontal = 5.dp, vertical = 2.dp)) {
-                    Text(platformSpec.shortName, style = MaterialTheme.typography.labelSmall, color = Color(platformSpec.colorHex))
-                }
-            } else Spacer(Modifier.width(1.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (item.discPaths.size > 1) {
-                    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(ColorBgDeep.copy(alpha = 0.84f)).padding(horizontal = 4.dp, vertical = 2.dp)) {
-                        Text("${item.discPaths.size}D", style = MaterialTheme.typography.labelSmall, color = TextWhite)
-                    }
-                }
-                if (item.isFavorite) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(ColorBgDeep.copy(alpha = 0.84f)), Alignment.Center) {
-                        VectorIcon(NuvIcon.STAR_FILLED, Modifier.size(10.dp), StatusAmber)
-                    }
-                }
-            }
-        }
-
         // Focused accent signature bar at bottom center of focused card
         if (isFocused) {
             Box(

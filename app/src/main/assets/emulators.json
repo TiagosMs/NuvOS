@@ -24,7 +24,7 @@
     "launch": {
       "action": "android.intent.action.MAIN",
       "component": "xyz.aethersx2.android/xyz.aethersx2.android.MainActivity",
-      "extras": { "bootPath": "{path}" }
+      "extras": { "bootPath": "{uri}" }
     }
   },
   {
@@ -36,7 +36,7 @@
     "launch": {
       "action": "android.intent.action.MAIN",
       "component": "xyz.nethersx2.android/xyz.nethersx2.android.MainActivity",
-      "extras": { "bootPath": "{path}" }
+      "extras": { "bootPath": "{uri}" }
     }
   },
   {
@@ -60,7 +60,7 @@
     "launch": {
       "action": "android.intent.action.MAIN",
       "component": "org.dolphinemu.dolphinemu/org.dolphinemu.dolphinemu.ui.main.MainActivity",
-      "extras": { "AutoStartFile": "{path}" }
+      "extras": { "AutoStartFile": "{uri}" }
     }
   },
   {
@@ -72,7 +72,7 @@
     "launch": {
       "action": "android.intent.action.MAIN",
       "component": "org.dolphinemu.dolphinemu.debug/org.dolphinemu.dolphinemu.ui.main.MainActivity",
-      "extras": { "AutoStartFile": "{path}" }
+      "extras": { "AutoStartFile": "{uri}" }
     }
   },
   {
@@ -92,7 +92,6 @@
     "launch": {
       "action": "android.intent.action.VIEW",
       "component": "dev.dfd.fractal/dev.dfd.fractal.emulation.EmulationActivity",
-      "type": "*/*",
       "data": "{uri}"
     }
   },
@@ -239,7 +238,7 @@
     "launch": {
       "action": "android.intent.action.MAIN",
       "component": "com.github.stenzek.duckstation/com.github.stenzek.duckstation.EmulationActivity",
-      "extras": { "bootPath": "{path}" }
+      "extras": { "bootPath": "{uri}" }
     }
   },
   {
@@ -370,7 +369,19 @@
     "launch": {
       "action": "android.intent.action.VIEW",
       "component": "it.dbtecno.pizzaboygba/it.dbtecno.pizzaboygba.MainActivity",
-      "data": "{uri}"
+      "extras": { "rom_uri": "{uri}" }
+    }
+  },
+  {
+    "package": "it.dbtecno.pizzaboygbapro",
+    "name": "Pizza Boy A Pro",
+    "systems": ["gba"],
+    "extensions": ["gba", "zip", "7z"],
+    "intro": "gba",
+    "launch": {
+      "action": "android.intent.action.VIEW",
+      "component": "it.dbtecno.pizzaboygbapro/it.dbtecno.pizzaboygbapro.MainActivity",
+      "extras": { "rom_uri": "{uri}" }
     }
   },
   {
@@ -379,7 +390,23 @@
     "systems": ["gb", "gbc"],
     "extensions": ["gb", "gbc", "zip", "7z"],
     "intro": "gb",
-    "launch": { "action": "android.intent.action.VIEW", "data": "{uri}" }
+    "launch": {
+      "action": "android.intent.action.VIEW",
+      "component": "it.dbtecno.pizzaboy/it.dbtecno.pizzaboy.MainActivity",
+      "extras": { "rom_uri": "{uri}" }
+    }
+  },
+  {
+    "package": "it.dbtecno.pizzaboypro",
+    "name": "Pizza Boy C Pro",
+    "systems": ["gb", "gbc"],
+    "extensions": ["gb", "gbc", "zip", "7z"],
+    "intro": "gb",
+    "launch": {
+      "action": "android.intent.action.VIEW",
+      "component": "it.dbtecno.pizzaboypro/it.dbtecno.pizzaboypro.MainActivity",
+      "extras": { "rom_uri": "{uri}" }
+    }
   },
   {
     "package": "com.seleuco.mame4droid",

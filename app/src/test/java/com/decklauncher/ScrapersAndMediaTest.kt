@@ -49,4 +49,14 @@ class ScrapersAndMediaTest {
         assertEquals(1994, entries[0].year)
         assertEquals("media/box.png", entries[0].coverPath)
     }
+
+    @Test
+    fun iidbAssetTypesUseValidApiGalleryTypes() {
+        val heroTypes = Scrapers.iidbAssetTypesFor(com.decklauncher.model.MediaSlot.HERO)
+        assertFalse(heroTypes.contains("background"))
+        assertTrue(heroTypes.contains("hero"))
+        assertTrue(heroTypes.contains("banner"))
+        val coverTypes = Scrapers.iidbAssetTypesFor(com.decklauncher.model.MediaSlot.COVER)
+        assertEquals(listOf("boxart", "iisu_boxart"), coverTypes)
+    }
 }

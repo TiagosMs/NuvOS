@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +30,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -42,8 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.decklauncher.R
 import com.decklauncher.data.*
 import com.decklauncher.model.*
@@ -60,6 +58,14 @@ fun DeckHomeScreen(ui: LauncherUiState, vm: LauncherViewModel, onSelectHz: (Int)
     val focusedItem = ui.visibleItems.getOrNull(ui.selectedIndex)
 
     val heroFile by produceState<File?>(null, focusedItem?.id, ui.mediaVersion) { value = focusedItem?.let { MediaStore.getHeroFile(context, it.id) } }
+    val backdropBitmap by produceState<Bitmap?>(null, heroFile, ui.backgroundMode, ui.hasCustomWallpaper, ui.mediaVersion) {
+        val file = when (ui.backgroundMode) {
+            BackgroundMode.IMMERSIVE -> heroFile
+            BackgroundMode.WALLPAPER -> if (ui.hasCustomWallpaper) MediaStore.getWallpaperFile(context) else null
+            else -> null
+        }
+        value = file?.let { MediaStore.loadLightBlurredBackdrop(it) }
+    }
     val logoFile by produceState<File?>(null, focusedItem?.id, ui.mediaVersion) { value = focusedItem?.let { MediaStore.getLogoFile(context, it.id) } }
     val auraColor by produceState(accent, focusedItem?.id, focusedItem?.packageName, ui.mediaVersion, accent) {
         value = focusedItem?.let { MediaStore.extractAuraColor(context, it.id, accent, it.packageName) } ?: accent
@@ -76,7 +82,7 @@ fun DeckHomeScreen(ui: LauncherUiState, vm: LauncherViewModel, onSelectHz: (Int)
     }
 
     Box(modifier.fillMaxSize().background(if (ui.backgroundMode == BackgroundMode.OLED) Color.Black else ColorBgDeep)) {
-        HomeBackdrop(ui.backgroundMode, heroFile, ghostIcon, ui.hasCustomWallpaper, auraColor, ui.performanceMode, ui.mediaVersion, context)
+        HomeBackdrop(ui.backgroundMode, backdropBitmap, ghostIcon, auraColor, ui.performanceMode)
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compactH = maxHeight < 480.dp
@@ -154,18 +160,18 @@ fun DeckHomeScreen(ui: LauncherUiState, vm: LauncherViewModel, onSelectHz: (Int)
 }
 
 @Composable
-private fun HomeBackdrop(mode: BackgroundMode, heroFile: File?, ghostIcon: Bitmap?, hasWallpaper: Boolean, aura: Color, perf: PerformanceMode, ver: Int, ctx: Context) {
+private fun HomeBackdrop(mode: BackgroundMode, backdrop: Bitmap?, ghostIcon: Bitmap?, aura: Color, perf: PerformanceMode) {
     when (mode) {
         BackgroundMode.OLED -> Unit
         BackgroundMode.SOLID -> IsolatedAuraWash(aura, perf)
         BackgroundMode.WALLPAPER -> {
-            if (hasWallpaper) AsyncImage(ImageRequest.Builder(ctx).data(MediaStore.getWallpaperFile(ctx)).setParameter("v", ver).size(1280, 720).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (backdrop != null) Image(backdrop.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
             DirectionalCinemaScrim()
         }
         BackgroundMode.IMMERSIVE -> {
-            Crossfade(targetState = heroFile, animationSpec = tween(Motion.Slow, easing = Motion.EaseOut), label = "hero_fade") { file ->
-                if (file != null) {
-                    AsyncImage(ImageRequest.Builder(ctx).data(file).setParameter("lm", file.lastModified()).setParameter("v", ver).size(1280, 720).build(), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+            Crossfade(targetState = backdrop, animationSpec = tween(Motion.Slow, easing = Motion.EaseOut), label = "hero_fade") { bmp ->
+                if (bmp != null) {
+                    Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
                 } else {
                     Box(Modifier.fillMaxSize()) {
                         IsolatedAuraWash(aura, perf)
@@ -211,7 +217,6 @@ private fun InlineFilterBar(ui: LauncherUiState, accent: Color, vm: LauncherView
             val active = ui.activeCollection == col
             QuietChip(col, active, accent) { vm.selectCollectionFilter(if (active) null else col) }
         }
-        item("sort", "chip") { QuietChip("${ui.sortMode.label} · ${ui.layoutMode.label}", false, accent) { vm.setOverlay(Overlay.StartMenu(0)) } }
     }
 }
 
@@ -259,12 +264,6 @@ private fun GamesLibraryContent(
     val rowState = rememberLazyListState()
     LaunchedEffect(ui.selectedTab) { rowState.scrollToItem(safeIdx) }
     LaunchedEffect(ui.selectedTab, safeIdx) { if (ui.isFastRepeating) rowState.scrollToItem(safeIdx) else rowState.animateScrollToItem(safeIdx) }
-    val platform = remember(focused.systemId) { PlatformRegistry.get(focused.systemId) }
-    val platformColor = platform?.let { Color(it.colorHex) } ?: accent
-    val platformName = platform?.name ?: when {
-        focused.itemType == ItemType.CLOUD -> "Cloud Streaming"; focused.itemType == ItemType.SHORTCUT -> "Atalho"
-        focused.category == AppCategory.EMULADORES -> "Emulador"; else -> "Android"
-    }
 
     Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
         // Left-Anchored Editorial Hero Stage
@@ -272,13 +271,12 @@ private fun GamesLibraryContent(
             if (showFilters) InlineFilterBar(ui, accent, vm, Modifier.align(Alignment.TopEnd).widthIn(max = 380.dp))
 
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f), verticalArrangement = Arrangement.spacedBy(if (compactH) 4.dp else 6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(platformColor))
-                    val eyebrow = buildList {
-                        add(platformName); focused.year?.let { add(it.toString()) }
-                        focused.genre?.takeIf { it.isNotBlank() }?.let { add(it) }
-                        if (focused.discPaths.size > 1) add("${focused.discPaths.size} discos")
-                    }.joinToString("  ·  ")
+                val eyebrow = buildList {
+                    focused.year?.let { add(it.toString()) }
+                    focused.genre?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    if (focused.discPaths.size > 1) add("${focused.discPaths.size} discos")
+                }.joinToString("  ·  ")
+                if (eyebrow.isNotBlank()) {
                     Text(eyebrow, style = MaterialTheme.typography.labelMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
@@ -295,13 +293,6 @@ private fun GamesLibraryContent(
                     else -> "Pronto para iniciar"
                 }
                 Text(subline, style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-
-            Box(
-                Modifier.align(Alignment.BottomEnd).clip(RoundedCornerShape(6.dp))
-                    .background(ColorBgDeep.copy(alpha = 0.62f)).padding(horizontal = 7.dp, vertical = 2.dp)
-            ) {
-                Text("%02d / %02d".format(safeIdx + 1, items.size), style = MaterialTheme.typography.labelMedium, color = TextPrimary)
             }
         }
 

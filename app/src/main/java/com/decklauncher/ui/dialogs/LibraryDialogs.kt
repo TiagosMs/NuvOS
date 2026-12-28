@@ -299,7 +299,8 @@ fun MediaPickerDialog(
             Box(Modifier.fillMaxWidth().height(210.dp), Alignment.Center) { CircularProgressIndicator(color = accent) }
         } else if (chosenGame == null) {
             if (games.isEmpty()) {
-                Text("Nenhum jogo encontrado em ${provider.label}. Tente outra fonte ou nome.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                val msg = if (Scrapers.isMissingApiKey(context, provider)) "Chave API de ${provider.label} não configurada (Configurações → Metadados)." else "Nenhum jogo encontrado em ${provider.label}. Tente outra fonte ou nome."
+                Text(msg, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
             } else {
                 BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                     val c = (maxWidth / 124.dp).toInt().coerceIn(3, 5)

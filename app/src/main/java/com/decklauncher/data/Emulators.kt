@@ -1,5 +1,6 @@
 package com.decklauncher.data
 
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -176,7 +177,7 @@ object Emulators {
             com.decklauncher.model.CustomLaunchTemplate.AUTO_VIEW -> Quint(Intent.ACTION_VIEW, null, "{uri}", emptyMap(), false)
             com.decklauncher.model.CustomLaunchTemplate.VIEW_OCTET -> Quint(Intent.ACTION_VIEW, "application/octet-stream", "{uri}", emptyMap(), false)
             com.decklauncher.model.CustomLaunchTemplate.MAIN_BOOTPATH -> Quint(Intent.ACTION_MAIN, null, null, mapOf("bootPath" to "{path}"), false)
-            com.decklauncher.model.CustomLaunchTemplate.MAIN_AUTOSTART -> Quint(Intent.ACTION_MAIN, null, null, mapOf("AutoStartFile" to "{path}"), false)
+            com.decklauncher.model.CustomLaunchTemplate.MAIN_AUTOSTART -> Quint(Intent.ACTION_MAIN, null, null, mapOf("AutoStartFile" to "{uri}"), false)
             com.decklauncher.model.CustomLaunchTemplate.MAIN_GAMEPATH -> Quint(Intent.ACTION_MAIN, null, null, mapOf("GAMEPATH" to "{path}"), false)
             com.decklauncher.model.CustomLaunchTemplate.RETROARCH -> Quint(
                 Intent.ACTION_MAIN, null, null,
@@ -583,47 +584,47 @@ object Emulators {
         val action = config?.action ?: Intent.ACTION_VIEW
         val intent = Intent(action).apply {
             setPackage(pkg)
-            config?.component?.split('/')?.takeIf { it.size == 2 }?.let { (p, cls) ->
-                component = ComponentName(p, cls)
-            }
-            config?.extras?.forEach { (k, template) ->
-                val resolved = template
-                    .replace("{path}", pathStr)
-                    .replace("{uri}", contentUri.toString())
-                    .replace("{core}", coreName)
-                putExtra(k, resolved)
+            config?.component?.split('/')?.takeIf { it.size == 2 }?.let { (p, cls) -> component = ComponentName(p, cls) }
+            config?.extras?.forEach { (k, tmpl) ->
+                putExtra(k, tmpl.replace("{path}", pathStr).replace("{uri}", contentUri.toString()).replace("{core}", coreName))
             }
             when {
                 config?.mimeType != null -> setDataAndType(contentUri, config.mimeType)
                 config?.dataPattern != null || config == null -> data = contentUri
             }
+            if (contentUri.scheme == "content") clipData = ClipData.newRawUri(null, contentUri)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
         }
         if (contentUri.scheme == "content") {
             runCatching { context.grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            if (file != null) grantSiblingRomPermissions(context, pkg, file)
         }
         return intent
+    }
+
+    private fun grantSiblingRomPermissions(context: Context, pkg: String, file: File) {
+        val dir = file.parentFile ?: return
+        val siblings = when (file.extension.lowercase()) {
+            "wbfs" -> (1..3).map { File(dir, "${file.nameWithoutExtension}.wbf$it") }.filter { it.exists() }
+            "cue" -> runCatching { parseCueReferencedBins(file.readText()) }.getOrDefault(emptySet()).mapNotNull { n -> dir.listFiles()?.firstOrNull { it.name.equals(n, true) } }
+            else -> emptyList()
+        }
+        siblings.forEach { sib ->
+            runCatching { context.grantUriPermission(pkg, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", sib), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
     }
 
     fun launchRom(context: Context, item: AppItem, options: Bundle? = null, overridePath: String? = null): Boolean {
         val rawPath = overridePath ?: item.romPath ?: return false
         val pkg = item.emulatorOverride?.takeIf { it.isNotBlank() } ?: item.packageName
         if (pkg.isBlank()) return false
+        buildLaunchIntent(context, item, overridePath)?.let { if (tryStart(context, it, options)) return true }
 
-        // 1. Primary configured intent
-        buildLaunchIntent(context, item, overridePath)?.let { primary ->
-            if (tryStart(context, primary, options)) return true
-        }
-
-        // 2. Smart fallback: resolve VIEW with contentUri across */*, octet-stream, and bare data
-        val isContent = rawPath.startsWith("content://")
-        val file = if (!isContent) File(rawPath) else null
+        val file = if (!rawPath.startsWith("content://")) File(rawPath) else null
         val contentUri = when {
-            isContent -> Uri.parse(rawPath)
+            rawPath.startsWith("content://") -> Uri.parse(rawPath)
             item.romUri?.startsWith("content://") == true -> Uri.parse(item.romUri)
-            file != null && file.exists() -> runCatching {
-                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            }.getOrNull()
+            file != null && file.exists() -> runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }.getOrNull()
             else -> null
         }
         if (contentUri != null) {
@@ -634,14 +635,12 @@ object Emulators {
                 Intent(Intent.ACTION_VIEW, contentUri).setPackage(pkg)
             )
             for (cand in candidates) {
+                cand.clipData = ClipData.newRawUri(null, contentUri)
                 cand.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
                 if (tryStart(context, cand, options)) return true
             }
         }
-
-        // 3. Final safe fallback: open the emulator app itself so the user is never stuck
-        val launchApp = context.packageManager.getLaunchIntentForPackage(pkg)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        val launchApp = context.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         return tryStart(context, launchApp, options)
     }
 

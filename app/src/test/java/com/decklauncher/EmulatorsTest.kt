@@ -33,7 +33,10 @@ class EmulatorsTest {
         assertEquals("com.retroarch.aarch64/com.retroarch.browser.retroactivity.RetroActivityFuture", ra64.component)
 
         val dolphin = configs.first { it.packageName == "org.dolphinemu.dolphinemu" }
-        assertEquals("{path}", dolphin.extras["AutoStartFile"])
+        assertEquals("{uri}", dolphin.extras["AutoStartFile"])
+
+        val pizzaGba = configs.first { it.packageName == "it.dbtecno.pizzaboygba" }
+        assertEquals("{uri}", pizzaGba.extras["rom_uri"])
 
         val lime = configs.first { it.packageName == "io.github.lime3ds.android" }
         assertEquals("application/octet-stream", lime.mimeType)
