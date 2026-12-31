@@ -100,6 +100,8 @@ object PrefsStore {
     fun setAvatarId(c: Context, v: Int) = p(c).edit().putInt("avatar_id", v).apply()
     fun backgroundMode(c: Context) = enumOrDefault(p(c).getString("bg_mode", null), BackgroundMode.IMMERSIVE)
     fun setBackgroundMode(c: Context, v: BackgroundMode) = p(c).edit().putString("bg_mode", v.name).apply()
+    fun backdropBlurEnabled(c: Context) = p(c).getBoolean("backdrop_blur", true)
+    fun setBackdropBlurEnabled(c: Context, v: Boolean) = p(c).edit().putBoolean("backdrop_blur", v).apply()
     fun accentColor(c: Context) = p(c).getLong("accent_color", ACCENT_PRESETS[0].colorLong)
     fun setAccentColor(c: Context, v: Long) = p(c).edit().putLong("accent_color", v).apply()
     fun launchTransition(c: Context) = enumOrDefault(p(c).getString("launch_transition", null), LaunchTransitionType.FADE)
@@ -269,6 +271,7 @@ object PrefsStore {
         put("profileName", profileName(c))
         put("avatarId", avatarId(c))
         put("bgMode", backgroundMode(c).name)
+        put("backdropBlur", backdropBlurEnabled(c))
         put("accentColor", accentColor(c))
         put("launchTransition", launchTransition(c).name)
         put("perfMode", performanceMode(c).name)
@@ -295,6 +298,7 @@ object PrefsStore {
         o.optString("profileName").takeIf { it.isNotBlank() }?.let { ed.putString("profile_name", it) }
         if (o.has("avatarId")) ed.putInt("avatar_id", o.optInt("avatarId", 0))
         o.optString("bgMode").takeIf { it.isNotBlank() }?.let { ed.putString("bg_mode", it) }
+        if (o.has("backdropBlur")) ed.putBoolean("backdrop_blur", o.optBoolean("backdropBlur", true))
         if (o.has("accentColor")) ed.putLong("accent_color", o.optLong("accentColor"))
         o.optString("launchTransition").takeIf { it.isNotBlank() }?.let { ed.putString("launch_transition", it) }
         o.optString("perfMode").takeIf { it.isNotBlank() }?.let { ed.putString("perf_mode", it) }

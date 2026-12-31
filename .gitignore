@@ -15,3 +15,10 @@
 *.keystore
 scratch/
 *.perfetto-trace
+.kotlin/
+docs/perf/traces/
+marketing/*.mp4
+marketing/*.m4a
+media-kit/audio/intros/
+media-kit/videos/
+

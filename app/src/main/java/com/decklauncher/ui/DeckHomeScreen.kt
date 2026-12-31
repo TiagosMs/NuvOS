@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.decklauncher.R
 import com.decklauncher.data.*
 import com.decklauncher.model.*
@@ -58,13 +60,13 @@ fun DeckHomeScreen(ui: LauncherUiState, vm: LauncherViewModel, onSelectHz: (Int)
     val focusedItem = ui.visibleItems.getOrNull(ui.selectedIndex)
 
     val heroFile by produceState<File?>(null, focusedItem?.id, ui.mediaVersion) { value = focusedItem?.let { MediaStore.getHeroFile(context, it.id) } }
-    val backdropBitmap by produceState<Bitmap?>(null, heroFile, ui.backgroundMode, ui.hasCustomWallpaper, ui.mediaVersion) {
-        val file = when (ui.backgroundMode) {
-            BackgroundMode.IMMERSIVE -> heroFile
-            BackgroundMode.WALLPAPER -> if (ui.hasCustomWallpaper) MediaStore.getWallpaperFile(context) else null
-            else -> null
-        }
-        value = file?.let { MediaStore.loadLightBlurredBackdrop(it) }
+    val backdropFile = when (ui.backgroundMode) {
+        BackgroundMode.IMMERSIVE -> heroFile
+        BackgroundMode.WALLPAPER -> if (ui.hasCustomWallpaper) MediaStore.getWallpaperFile(context) else null
+        else -> null
+    }
+    val backdropBitmap by produceState<Bitmap?>(null, backdropFile, ui.backdropBlurEnabled, ui.mediaVersion) {
+        value = if (ui.backdropBlurEnabled && backdropFile != null) MediaStore.loadLightBlurredBackdrop(backdropFile) else null
     }
     val logoFile by produceState<File?>(null, focusedItem?.id, ui.mediaVersion) { value = focusedItem?.let { MediaStore.getLogoFile(context, it.id) } }
     val auraColor by produceState(accent, focusedItem?.id, focusedItem?.packageName, ui.mediaVersion, accent) {
@@ -82,7 +84,7 @@ fun DeckHomeScreen(ui: LauncherUiState, vm: LauncherViewModel, onSelectHz: (Int)
     }
 
     Box(modifier.fillMaxSize().background(if (ui.backgroundMode == BackgroundMode.OLED) Color.Black else ColorBgDeep)) {
-        HomeBackdrop(ui.backgroundMode, backdropBitmap, ghostIcon, auraColor, ui.performanceMode)
+        HomeBackdrop(ui.backgroundMode, backdropFile, backdropBitmap, ui.backdropBlurEnabled, ghostIcon, auraColor, ui.performanceMode, ui.mediaVersion, context)
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compactH = maxHeight < 480.dp
@@ -160,20 +162,21 @@ fun DeckHomeScreen(ui: LauncherUiState, vm: LauncherViewModel, onSelectHz: (Int)
 }
 
 @Composable
-private fun HomeBackdrop(mode: BackgroundMode, backdrop: Bitmap?, ghostIcon: Bitmap?, aura: Color, perf: PerformanceMode) {
+private fun HomeBackdrop(mode: BackgroundMode, file: File?, backdrop: Bitmap?, blurEnabled: Boolean, ghostIcon: Bitmap?, aura: Color, perf: PerformanceMode, ver: Int, ctx: Context) {
     when (mode) {
         BackgroundMode.OLED -> Unit
         BackgroundMode.SOLID -> IsolatedAuraWash(aura, perf)
         BackgroundMode.WALLPAPER -> {
-            if (backdrop != null) Image(backdrop.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
+            if (blurEnabled && backdrop != null) Image(backdrop.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
+            else if (!blurEnabled && file != null) AsyncImage(ImageRequest.Builder(ctx).data(file).setParameter("lm", file.lastModified()).setParameter("v", ver).size(1280, 720).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             DirectionalCinemaScrim()
         }
         BackgroundMode.IMMERSIVE -> {
-            Crossfade(targetState = backdrop, animationSpec = tween(Motion.Slow, easing = Motion.EaseOut), label = "hero_fade") { bmp ->
-                if (bmp != null) {
-                    Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
-                } else {
-                    Box(Modifier.fillMaxSize()) {
+            Crossfade(targetState = if (blurEnabled) backdrop else file, animationSpec = tween(Motion.Slow, easing = Motion.EaseOut), label = "hero_fade") { cur ->
+                when (cur) {
+                    is Bitmap -> Image(cur.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
+                    is File -> AsyncImage(ImageRequest.Builder(ctx).data(cur).setParameter("lm", cur.lastModified()).setParameter("v", ver).size(1280, 720).build(), null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+                    else -> Box(Modifier.fillMaxSize()) {
                         IsolatedAuraWash(aura, perf)
                         if (ghostIcon != null) {
                             Image(

@@ -117,6 +117,9 @@ fun StartMenuDialog(
                 vm.updatePreference({ PrefsStore.setBackgroundMode(context, modes[(modes.indexOf(ui.backgroundMode) + 1) % modes.size]) })
             },
             MenuEntry("Escolher Papel de Parede", "Selecionar imagem da galeria", if (ui.hasCustomWallpaper) "Definido" else "Galeria") { onPickWallpaper() },
+            MenuEntry("Blur no Fundo", "Desfoque leve no papel de parede e imagem Hero", if (ui.backdropBlurEnabled) "Ativo" else "Desativado") {
+                vm.updatePreference({ PrefsStore.setBackdropBlurEnabled(context, !ui.backdropBlurEnabled) })
+            },
             MenuEntry("Cor de Destaque (Accent)", "Altera botões primários, abas e indicadores", PrefsStore.ACCENT_PRESETS.firstOrNull { it.colorLong == ui.accentColorLong }?.name ?: "Custom") {
                 val idx = PrefsStore.ACCENT_PRESETS.indexOfFirst { it.colorLong == ui.accentColorLong }
                 vm.updatePreference({ PrefsStore.setAccentColor(context, PrefsStore.ACCENT_PRESETS[(idx + 1) % PrefsStore.ACCENT_PRESETS.size].colorLong) })
