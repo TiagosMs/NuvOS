@@ -23,6 +23,7 @@ import coil.imageLoader
 import com.decklauncher.data.*
 import com.decklauncher.model.*
 import com.decklauncher.ui.DeckHomeScreen
+import com.decklauncher.ui.Switch2HomeScreen
 import com.decklauncher.ui.components.topBarButtonCount
 import com.decklauncher.ui.dialogs.*
 import com.decklauncher.ui.theme.DeckLauncherTheme
@@ -176,14 +177,15 @@ class MainActivity : ComponentActivity() {
                         onFinish = { vm.closeOverlay() }
                     )
                 } else {
-                    DeckHomeScreen(
-                        ui = ui,
-                        vm = vm,
-                        onSelectHz = { hz ->
-                            vm.updatePreference({ PrefsStore.setPreferredHz(this@MainActivity, hz) })
-                            applyDisplayRefreshRate(hz)
-                        }
-                    )
+                    val onSelectHz: (Int) -> Unit = { hz ->
+                        vm.updatePreference({ PrefsStore.setPreferredHz(this@MainActivity, hz) })
+                        applyDisplayRefreshRate(hz)
+                    }
+                    if (ui.launcherInterface == LauncherInterface.NUVOS) {
+                        DeckHomeScreen(ui = ui, vm = vm, onSelectHz = onSelectHz)
+                    } else {
+                        Switch2HomeScreen(ui = ui, vm = vm, onSelectHz = onSelectHz)
+                    }
                     RenderOverlay(ui, vm)
                 }
             }
@@ -194,6 +196,7 @@ class MainActivity : ComponentActivity() {
     private fun RenderOverlay(ui: LauncherUiState, vm: LauncherViewModel) {
         when (val ov = ui.overlay) {
             Overlay.None, Overlay.Wizard, is Overlay.GameHub, Overlay.QuickAccess -> Unit
+            Overlay.InterfacePicker -> InterfacePickerDialog(ui, vm, vm::closeOverlay)
             is Overlay.StartMenu -> StartMenuDialog(
                 initialTab = ov.initialTab,
                 ui = ui,
@@ -464,18 +467,23 @@ class MainActivity : ComponentActivity() {
 
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
 
+        val isSwitch2 = ui.launcherInterface != LauncherInterface.NUVOS
         return when {
             code == KeyEvent.KEYCODE_DPAD_LEFT -> { moveHorizontal(ui, -1, event.repeatCount > 0); true }
             code == KeyEvent.KEYCODE_DPAD_RIGHT -> { moveHorizontal(ui, 1, event.repeatCount > 0); true }
             code == KeyEvent.KEYCODE_DPAD_UP -> {
-                if (ui.focusArea == FocusArea.CAROUSEL) {
-                    if (ui.selectedTab == 3 && ui.selectedIndex >= vm.appsGridCols) {
-                        vm.setSelectedIndex(ui.selectedIndex - vm.appsGridCols, event.repeatCount > 0)
-                    } else {
-                        vm.setFocusArea(FocusArea.TOP_BAR)
-                        vm.setTopBarIndex(ui.topBarIndex.coerceIn(0, topBarButtonCount(ui.selectedTab) - 1))
+                when (ui.focusArea) {
+                    FocusArea.BOTTOM_DOCK -> { vm.setFocusArea(FocusArea.CAROUSEL); SoundEffectManager.playNavMove() }
+                    FocusArea.CAROUSEL -> {
+                        if (ui.selectedTab == 3 && ui.selectedIndex >= vm.appsGridCols) {
+                            vm.setSelectedIndex(ui.selectedIndex - vm.appsGridCols, event.repeatCount > 0)
+                        } else {
+                            vm.setFocusArea(FocusArea.TOP_BAR)
+                            vm.setTopBarIndex(if (isSwitch2) 0 else ui.topBarIndex.coerceIn(0, topBarButtonCount(ui.selectedTab) - 1))
+                        }
+                        SoundEffectManager.playNavMove()
                     }
-                    SoundEffectManager.playNavMove()
+                    FocusArea.TOP_BAR -> Unit
                 }
                 true
             }
@@ -483,11 +491,15 @@ class MainActivity : ComponentActivity() {
                 if (ui.focusArea == FocusArea.TOP_BAR) {
                     vm.setFocusArea(FocusArea.CAROUSEL)
                     SoundEffectManager.playNavMove()
-                } else if (ui.selectedTab == 3) {
-                    val next = (ui.selectedIndex + vm.appsGridCols).coerceAtMost((ui.visibleItems.size - 1).coerceAtLeast(0))
-                    if (next != ui.selectedIndex) { vm.setSelectedIndex(next, event.repeatCount > 0); SoundEffectManager.playNavMove() }
+                } else if (ui.focusArea == FocusArea.CAROUSEL && ui.selectedTab == 3) {
+                    val next = ui.selectedIndex + vm.appsGridCols
+                    if (next < ui.visibleItems.size) { vm.setSelectedIndex(next, event.repeatCount > 0); SoundEffectManager.playNavMove() }
+                    else if (isSwitch2) { vm.setFocusArea(FocusArea.BOTTOM_DOCK); SoundEffectManager.playNavMove() }
                     else SoundEffectManager.playBoundary()
-                } else {
+                } else if (ui.focusArea == FocusArea.CAROUSEL && isSwitch2) {
+                    vm.setFocusArea(FocusArea.BOTTOM_DOCK)
+                    SoundEffectManager.playNavMove()
+                } else if (ui.focusArea == FocusArea.CAROUSEL) {
                     ui.visibleItems.getOrNull(ui.selectedIndex)?.let {
                         SoundEffectManager.playMenuOpen()
                         vm.setOverlay(Overlay.GameHub(it))
@@ -500,7 +512,7 @@ class MainActivity : ComponentActivity() {
             code == KeyEvent.KEYCODE_BUTTON_START -> { SoundEffectManager.playMenuOpen(); vm.setOverlay(Overlay.StartMenu(0)); true }
             code == KeyEvent.KEYCODE_BUTTON_THUMBR -> { SoundEffectManager.playMenuOpen(); vm.setOverlay(Overlay.QuickAccess); true }
             code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_SELECT -> {
-                if (ui.focusArea == FocusArea.TOP_BAR && ui.topBarIndex == 1) {
+                if (!isSwitch2 && ui.focusArea == FocusArea.TOP_BAR && ui.topBarIndex == 1) {
                     SoundEffectManager.playMenuOpen(); vm.setOverlay(Overlay.FileManagerPicker)
                 } else ui.visibleItems.getOrNull(ui.selectedIndex)?.let {
                     SoundEffectManager.playMenuOpen()
@@ -509,7 +521,9 @@ class MainActivity : ComponentActivity() {
                 true
             }
             code == KeyEvent.KEYCODE_BUTTON_Y -> {
-                when (ui.selectedTab) {
+                if (isSwitch2 && ui.selectedTab != 3) {
+                    ui.visibleItems.getOrNull(ui.selectedIndex)?.let { SoundEffectManager.playMenuOpen(); vm.setOverlay(Overlay.GameHub(it)) }
+                } else when (ui.selectedTab) {
                     0 -> { SoundEffectManager.playMenuOpen(); vm.setOverlay(Overlay.AddGame) }
                     1 -> ui.visibleItems.getOrNull(ui.selectedIndex)?.let { SoundEffectManager.playConfirm(); vm.togglePinToHome(it) }
                     2 -> ui.visibleItems.getOrNull(ui.selectedIndex)?.let { SoundEffectManager.playMenuOpen(); vm.setOverlay(Overlay.ConfigureEmulator(it.packageName, it.label)) }
@@ -523,7 +537,7 @@ class MainActivity : ComponentActivity() {
                 true
             }
             GlyphMapper.isBackKey(code, ui.glyphStyle) -> {
-                if (ui.focusArea == FocusArea.TOP_BAR) { vm.setFocusArea(FocusArea.CAROUSEL); SoundEffectManager.playCancelBack() }
+                if (ui.focusArea != FocusArea.CAROUSEL) { vm.setFocusArea(FocusArea.CAROUSEL); SoundEffectManager.playCancelBack() }
                 true
             }
             else -> super.dispatchKeyEvent(event)
@@ -531,8 +545,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleConfirm(ui: LauncherUiState) {
+        if (ui.focusArea == FocusArea.BOTTOM_DOCK) {
+            SoundEffectManager.playConfirm()
+            vm.executeSwitchDockAction(ui.dockIndex)
+            return
+        }
         if (ui.focusArea == FocusArea.TOP_BAR) {
             SoundEffectManager.playConfirm()
+            if (ui.launcherInterface != LauncherInterface.NUVOS) { vm.setOverlay(Overlay.AvatarPicker); return }
             val showAdd = ui.selectedTab == 0
             when (ui.topBarIndex) {
                 0 -> vm.setOverlay(Overlay.AvatarPicker)
@@ -548,7 +568,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun moveHorizontal(ui: LauncherUiState, delta: Int, fastRepeat: Boolean) {
+        if (ui.focusArea == FocusArea.BOTTOM_DOCK) {
+            val next = (ui.dockIndex + delta).coerceIn(0, 9)
+            if (next != ui.dockIndex) { vm.setDockIndex(next); SoundEffectManager.playNavMove() }
+            else SoundEffectManager.playBoundary()
+            return
+        }
         if (ui.focusArea == FocusArea.TOP_BAR) {
+            if (ui.launcherInterface != LauncherInterface.NUVOS) return
             val maxIdx = topBarButtonCount(ui.selectedTab) - 1
             val next = (ui.topBarIndex + delta).coerceIn(0, maxIdx)
             if (next != ui.topBarIndex) { vm.setTopBarIndex(next); SoundEffectManager.playNavMove() }

@@ -112,6 +112,10 @@ object PrefsStore {
     fun setGlyphStyle(c: Context, v: GlyphStyle) = p(c).edit().putString("glyph_style", v.name).apply()
     fun layoutMode(c: Context) = enumOrDefault(p(c).getString("layout_mode", null), LayoutMode.CAROUSEL)
     fun setLayoutMode(c: Context, v: LayoutMode) = p(c).edit().putString("layout_mode", v.name).apply()
+    fun launcherInterface(c: Context) = enumOrDefault(p(c).getString("launcher_interface", null), LauncherInterface.NUVOS)
+    fun setLauncherInterface(c: Context, v: LauncherInterface) = p(c).edit().putString("launcher_interface", v.name).apply()
+    fun interfaceChosen(c: Context) = p(c).getBoolean("interface_chosen", false)
+    fun setInterfaceChosen(c: Context, v: Boolean) = p(c).edit().putBoolean("interface_chosen", v).apply()
     fun coverAspectMode(c: Context) = enumOrDefault(p(c).getString("cover_aspect", null), CoverAspectMode.AUTO)
     fun setCoverAspectMode(c: Context, v: CoverAspectMode) = p(c).edit().putString("cover_aspect", v.name).apply()
     fun sortMode(c: Context) = enumOrDefault(p(c).getString("sort_mode", null), GameSortMode.RECENTS)
@@ -277,6 +281,7 @@ object PrefsStore {
         put("perfMode", performanceMode(c).name)
         put("glyphStyle", glyphStyle(c).name)
         put("layoutMode", layoutMode(c).name)
+        put("launcherInterface", launcherInterface(c).name)
         put("coverAspect", coverAspectMode(c).name)
         put("sortMode", sortMode(c).name)
         put("sfxEnabled", sfxEnabled(c))
@@ -304,6 +309,7 @@ object PrefsStore {
         o.optString("perfMode").takeIf { it.isNotBlank() }?.let { ed.putString("perf_mode", it) }
         o.optString("glyphStyle").takeIf { it.isNotBlank() }?.let { ed.putString("glyph_style", it) }
         o.optString("layoutMode").takeIf { it.isNotBlank() }?.let { ed.putString("layout_mode", it) }
+        o.optString("launcherInterface").takeIf { it.isNotBlank() }?.let { ed.putString("launcher_interface", it) }
         o.optString("coverAspect").takeIf { it.isNotBlank() }?.let { ed.putString("cover_aspect", it) }
         o.optString("sortMode").takeIf { it.isNotBlank() }?.let { ed.putString("sort_mode", it) }
         if (o.has("sfxEnabled")) ed.putBoolean("sfx_enabled", o.optBoolean("sfxEnabled", true))

@@ -111,6 +111,7 @@ fun StartMenuDialog(
         )
 
         1 -> listOf(
+            MenuEntry("Interface da Launcher", "NuvOS Clássico, Switch 2 (Escuro) ou Switch 2 (Claro)", ui.launcherInterface.label) { vm.setOverlay(Overlay.InterfacePicker) },
             MenuEntry("Perfil e Avatar", "Nome: ${ui.profileName}", "Editar") { vm.setOverlay(Overlay.AvatarPicker) },
             MenuEntry("Modo de Fundo", "Hero dinâmico, papel de parede, neutro ou OLED", ui.backgroundMode.label) {
                 val modes = BackgroundMode.entries

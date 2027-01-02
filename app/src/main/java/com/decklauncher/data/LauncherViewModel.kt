@@ -25,6 +25,7 @@ data class LauncherUiState(
     val selectedTab: Int = 0, // 0=Jogos, 1=Plataformas, 2=Emuladores, 3=Apps
     val focusArea: FocusArea = FocusArea.CAROUSEL,
     val topBarIndex: Int = 0,
+    val dockIndex: Int = 0,
     val selectedIndex: Int = 0,
     val isReorderMode: Boolean = false,
     val isFastRepeating: Boolean = false,
@@ -57,6 +58,7 @@ data class LauncherUiState(
     val performanceMode: PerformanceMode = PerformanceMode.FULL,
     val glyphStyle: GlyphStyle = GlyphStyle.XBOX,
     val layoutMode: LayoutMode = LayoutMode.CAROUSEL,
+    val launcherInterface: LauncherInterface = LauncherInterface.NUVOS,
     val coverAspectMode: CoverAspectMode = CoverAspectMode.AUTO,
     val sortMode: GameSortMode = GameSortMode.RECENTS,
     val artworkProvider: ArtworkProvider = ArtworkProvider.STEAMGRIDDB,
@@ -103,9 +105,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             PrefsStore.migrateLegacyIfNeeded(ctx)
             SoundEffectManager.initAsync(ctx)
             val showWizard = !PrefsStore.setupDone(ctx)
+            val showPicker = !showWizard && !PrefsStore.interfaceChosen(ctx)
             _state.update { cur ->
                 readPrefsSnapshot(cur).copy(
-                    overlay = if (showWizard) Overlay.Wizard else Overlay.None,
+                    overlay = when {
+                        showWizard -> Overlay.Wizard
+                        showPicker -> Overlay.InterfacePicker
+                        else -> Overlay.None
+                    },
                     isLoading = true
                 )
             }
@@ -131,6 +138,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         performanceMode = PrefsStore.performanceMode(ctx),
         glyphStyle = PrefsStore.glyphStyle(ctx),
         layoutMode = PrefsStore.layoutMode(ctx),
+        launcherInterface = PrefsStore.launcherInterface(ctx),
         coverAspectMode = PrefsStore.coverAspectMode(ctx),
         sortMode = PrefsStore.sortMode(ctx),
         artworkProvider = PrefsStore.artworkProvider(ctx),
@@ -246,6 +254,32 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFocusArea(area: FocusArea) = _state.update { it.copy(focusArea = area) }
     fun setTopBarIndex(idx: Int) = _state.update { it.copy(topBarIndex = idx) }
+    fun setDockIndex(idx: Int) = _state.update { it.copy(dockIndex = idx.coerceIn(0, 9)) }
+    fun selectInterface(iface: LauncherInterface, closePicker: Boolean = false) {
+        PrefsStore.setLauncherInterface(ctx, iface)
+        PrefsStore.setInterfaceChosen(ctx, true)
+        _state.update { cur ->
+            cur.copy(
+                launcherInterface = iface,
+                focusArea = FocusArea.CAROUSEL,
+                overlay = if (closePicker) Overlay.None else cur.overlay
+            )
+        }
+    }
+    fun executeSwitchDockAction(idx: Int) {
+        when (idx) {
+            0 -> selectTab(0)
+            1 -> selectTab(1)
+            2 -> selectTab(2)
+            3 -> setOverlay(Overlay.Stores)
+            4 -> selectTab(3)
+            5 -> openOrPickFileManager()
+            6 -> setOverlay(Overlay.AddGame)
+            7 -> setOverlay(Overlay.Search)
+            8 -> setOverlay(Overlay.StartMenu(0))
+            9 -> setOverlay(Overlay.QuickAccess)
+        }
+    }
     fun setSelectedIndex(idx: Int, fastRepeat: Boolean = false) = _state.update { it.copy(selectedIndex = idx, isFastRepeating = fastRepeat, focusArea = FocusArea.CAROUSEL) }
     fun setOverlay(overlay: Overlay) {
         if (overlay != Overlay.None) ThemeMusicManager.pauseTheme()

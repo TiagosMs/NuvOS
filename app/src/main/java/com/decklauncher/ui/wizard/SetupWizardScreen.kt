@@ -62,6 +62,7 @@ fun SetupWizardScreen(
         if (sgdbKey.isNotBlank()) PrefsStore.setSgdbApiKey(context, sgdbKey)
         if (iidbKey.isNotBlank()) PrefsStore.setIidbApiKey(context, iidbKey)
         PrefsStore.setSetupDone(context, true)
+        PrefsStore.setInterfaceChosen(context, true)
         vm.updatePreference({}, reloadLibrary = true)
         onFinish()
     }
@@ -99,9 +100,14 @@ fun SetupWizardScreen(
                 if (focusIdx < max) { focusIdx++; SoundEffectManager.playNavMove() }; true
             }
             step == 0 && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) -> {
-                val styles = GlyphStyle.entries
                 val d = if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-                vm.updatePreference({ PrefsStore.setGlyphStyle(context, styles[(styles.indexOf(ui.glyphStyle) + d + styles.size) % styles.size]) })
+                if (focusIdx == 0) {
+                    val ifs = LauncherInterface.entries
+                    vm.selectInterface(ifs[(ifs.indexOf(ui.launcherInterface) + d + ifs.size) % ifs.size])
+                } else {
+                    val styles = GlyphStyle.entries
+                    vm.updatePreference({ PrefsStore.setGlyphStyle(context, styles[(styles.indexOf(ui.glyphStyle) + d + styles.size) % styles.size]) })
+                }
                 SoundEffectManager.playNavMove(); true
             }
             GlyphMapper.isConfirmKey(code, glyphStyle) -> {
@@ -164,7 +170,11 @@ fun SetupWizardScreen(
                             Text("Bem-vindo ao NuvOS", style = MaterialTheme.typography.headlineMedium, color = TextWhite)
                             Text("Escolha seus Emuladores, Jogos, Lojas, pastas de ROMs e chaves API", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                             NuvTextField(name, { name = it }, "Nome do jogador")
-                            ModalOptionRow("Estilo de Botões do Controle", "Use ◄ ► no D-Pad para alternar", ui.glyphStyle.label, focused = focusIdx == 0) {
+                            ModalOptionRow("Interface da Launcher", "Use ◄ ► para escolher NuvOS ou Switch 2 (Escuro/Claro)", ui.launcherInterface.label, focused = focusIdx == 0) {
+                                val ifs = LauncherInterface.entries
+                                vm.selectInterface(ifs[(ifs.indexOf(ui.launcherInterface) + 1) % ifs.size])
+                            }
+                            ModalOptionRow("Estilo de Botões do Controle", "Use ◄ ► no D-Pad para alternar", ui.glyphStyle.label, focused = focusIdx == 1) {
                                 val s = GlyphStyle.entries
                                 vm.updatePreference({ PrefsStore.setGlyphStyle(context, s[(s.indexOf(ui.glyphStyle) + 1) % s.size]) })
                             }

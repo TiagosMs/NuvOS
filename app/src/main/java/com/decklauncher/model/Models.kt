@@ -44,6 +44,12 @@ enum class GameSortMode(val label: String) {
 
 enum class LayoutMode(val label: String) { CAROUSEL("Carrossel"), GRID("Grade") }
 
+enum class LauncherInterface(val label: String) {
+    NUVOS("NuvOS Clássico"),
+    SWITCH_DARK("Switch 2 (Escuro)"),
+    SWITCH_LIGHT("Switch 2 (Claro)")
+}
+
 enum class CoverAspectMode(val label: String) {
     AUTO("Automático"),
     PORTRAIT_2_3("Retrato 2:3"),

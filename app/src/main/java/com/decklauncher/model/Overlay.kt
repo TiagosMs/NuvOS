@@ -3,6 +3,7 @@ package com.decklauncher.model
 sealed interface Overlay {
     data object None : Overlay
     data object Wizard : Overlay
+    data object InterfacePicker : Overlay
     data class StartMenu(val initialTab: Int = 0) : Overlay
     data object QuickAccess : Overlay
     data class GameHub(val item: AppItem) : Overlay

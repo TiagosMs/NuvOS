@@ -1,6 +1,6 @@
 package com.decklauncher.model
 
-enum class FocusArea { TOP_BAR, CAROUSEL }
+enum class FocusArea { TOP_BAR, CAROUSEL, BOTTOM_DOCK }
 
 enum class GamepadAction { CONFIRM, BACK, OPTIONS, ADD, DETAILS, LB, RB, START, SELECT, R3 }
 
